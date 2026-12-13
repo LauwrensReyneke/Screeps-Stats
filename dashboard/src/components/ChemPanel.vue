@@ -1,12 +1,12 @@
 <template>
   <Panel v-if="chem" title="Boost chemistry" :icon="faFlask" :subtitle="subtitle">
     <template #info>
-      Other rooms with labs (satellites) make ZK or UL from their own minerals until the target is met, and
-      ship it to the hub. The hub room makes GH, an upgrade boost (+50% controller progress per energy), from minerals we mine:
-      Z + K → ZK, U + L → UL, ZK + UL → G, G + H → GH. It runs one step at a time in its labs, in batches of
-      {{ fmtInt(chem.stepTarget || 1000) }}, and stops at {{ fmtInt(chem.target) }} GH. GH is shipped to rooms
-      with a boost lab, and their upgraders are boosted as they spawn. Rate and ETA come from what the labs
-      actually made over the last ~1,200 ticks.
+      Other rooms with labs (satellites) make ZK, UL or OH from their own minerals until the target is met, and
+      ship it to the hub. The hub room makes GH2O, an upgrade boost (+80% controller progress per energy), from minerals we mine:
+      Z + K → ZK, U + L → UL, O + H → OH, ZK + UL → G, G + H → GH, GH + OH → GH2O. It runs one step at a time in its labs,
+      in batches of {{ fmtInt(chem.stepTarget || 1000) }}, and stops at {{ fmtInt(chem.target) }} boosts (GH2O and GH).
+      GH2O is shipped to rooms with a boost lab, and GH (+50%) when there is no OH to finish it with; their upgraders
+      are boosted as they spawn. Rate and ETA come from what the labs actually made over the last ~1,200 ticks.
     </template>
 
     <!-- Progress to target -->
@@ -18,11 +18,11 @@
       </div>
     </div>
     <div class="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-      <div class="bar h-full rounded-full bg-indigo-500" :style="{ width: `${pct(stock.GH, chem.target)}%` }"></div>
+      <div class="bar h-full rounded-full bg-indigo-500" :style="{ width: `${pct(boosts, chem.target)}%` }"></div>
     </div>
 
     <!-- The chain -->
-    <div class="mt-5 grid items-stretch gap-2 md:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr]">
+    <div class="mt-5 grid items-stretch gap-2 md:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr_auto_1fr]">
       <template v-for="(col, ci) in columns" :key="col.key">
         <div class="flex flex-col gap-2">
           <div class="text-[11px] font-bold uppercase tracking-wide text-slate-400">{{ col.label }}</div>
@@ -122,6 +122,8 @@ const props = defineProps({
 });
 
 const stock = computed(() => (props.chem && props.chem.stock) || {});
+// GH2O is the product; GH counts too (shipped when there is no OH for it).
+const boosts = computed(() => (stock.value.GH2O || 0) + (stock.value.GH || 0));
 const labs = computed(() => (props.chem && props.chem.labs) || null);
 
 function pct(v, of) {
@@ -146,14 +148,18 @@ const subtitle = computed(() => {
 
 const tiles = computed(() => {
   const c = props.chem;
-  const gh = stock.value.GH || 0;
+  const b = boosts.value;
   return [
-    { label: 'GH made', value: `${fmtCompact(gh)} / ${fmtCompact(c.target)}`, sub: `${Math.round(pct(gh, c.target))}% of the stock target`, tone: 'text-indigo-600' },
+    {
+      label: 'Boosts made', value: `${fmtCompact(b)} / ${fmtCompact(c.target)}`,
+      sub: `GH2O ${fmtCompact(stock.value.GH2O || 0)} · GH ${fmtCompact(stock.value.GH || 0)} · ${Math.round(pct(b, c.target))}% of target`,
+      tone: 'text-indigo-600',
+    },
     { label: 'Lab output', value: c.rate !== null && c.rate !== undefined ? `${c.rate.toFixed(1)}/tick` : '—', sub: 'all steps, last ~1,200 ticks' },
     { label: 'To target', value: c.etaTicks ? ticksToText(c.etaTicks) : '—', sub: c.reactionsLeft !== null ? `${fmtInt(c.reactionsLeft)} reaction units left` : '' },
     {
       label: 'Minerals allow',
-      value: c.possible !== null ? `${fmtCompact(c.possible)} GH` : '—',
+      value: c.possible !== null ? `${fmtCompact(c.possible)} boosts` : '—',
       sub: c.possible === null || c.possible === undefined ? '' : (c.limit ? `${c.limit} runs out first` : 'enough for the target'),
       tone: c.limit ? 'text-amber-600' : null,
     },
@@ -174,10 +180,11 @@ const columns = computed(() => {
   });
   const st = c.stepTarget || 1000;
   return [
-    { key: 'base', label: 'Minerals', nodes: ['Z', 'K', 'U', 'L', 'H'].map((r) => node(r, undefined)) },
-    { key: 'mid', label: 'Step 1', nodes: [node('ZK', st, 'Z + K'), node('UL', st, 'U + L')] },
+    { key: 'base', label: 'Minerals', nodes: ['Z', 'K', 'U', 'L', 'H', 'O'].map((r) => node(r, undefined)) },
+    { key: 'mid', label: 'Step 1', nodes: [node('ZK', st, 'Z + K'), node('UL', st, 'U + L'), node('OH', st, 'O + H')] },
     { key: 'g', label: 'Step 2', nodes: [node('G', st, 'ZK + UL')] },
-    { key: 'gh', label: 'Boost', nodes: [node('GH', c.target, 'G + H')] },
+    { key: 'gh', label: 'Step 3', nodes: [node('GH', st, 'G + H · shipped without OH')] },
+    { key: 'gh2o', label: 'Boost', nodes: [node('GH2O', c.target, 'GH + OH')] },
   ];
 });
 

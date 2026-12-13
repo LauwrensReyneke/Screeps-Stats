@@ -139,9 +139,9 @@ const facts = computed(() => [
   { label: 'In focus', value: `${focused.value.length} room${focused.value.length === 1 ? '' : 's'}`, sub: focused.value.map((r) => r.name).join(', ') || 'none above reserve' },
   ...(props.chem ? [{
     label: 'Boost chemistry',
-    value: `${fmtCompact(props.chem.stock?.GH || 0)} / ${fmtCompact(props.chem.target)} GH`,
+    value: `${fmtCompact((props.chem.stock?.GH2O || 0) + (props.chem.stock?.GH || 0))} / ${fmtCompact(props.chem.target)} boosts`,
     sub: `${props.chem.hub} · ${props.chem.step ? `making ${props.chem.step}` : 'idle'} · ` +
-      ['G', 'ZK', 'UL'].map((k) => `${k} ${fmtCompact(props.chem.stock?.[k] || 0)}`).join(' · '),
+      ['GH2O', 'GH', 'G', 'UL'].map((k) => `${k} ${fmtCompact(props.chem.stock?.[k] || 0)}`).join(' · '),
     tone: props.chem.step ? 'text-indigo-600' : null,
   }] : []),
 ]);

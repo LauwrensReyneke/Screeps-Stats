@@ -210,6 +210,34 @@ function normalizeStats(raw, fallbackShard) {
     }
   }
 
+  // Power: GPL, prices, processing and the operator power creep (bot lib.power, PWR-01).
+  if (rawGlobal.power && typeof rawGlobal.power === 'object') {
+    const p = rawGlobal.power;
+    const optNumP = (v) => (v === null || v === undefined ? null : num(v, 0));
+    const c = p.creep && typeof p.creep === 'object' ? p.creep : {};
+    global.power = {
+      gpl: { level: num(p.gpl?.level, 0), progress: num(p.gpl?.progress, 0), progressTotal: num(p.gpl?.progressTotal, 0) },
+      target: num(p.target, 0),
+      price: { power: optNumP(p.price?.power), ops: optNumP(p.price?.ops) },
+      held: { power: num(p.held?.power, 0), ops: num(p.held?.ops, 0) },
+      spawn: typeof p.spawn === 'string' ? p.spawn : null,
+      processEvery: num(p.processEvery, 0),
+      processed: num(p.processed, 0),
+      lastProcessed: optNumP(p.lastProcessed),
+      buyStatus: typeof p.buyStatus === 'string' ? p.buyStatus : null,
+      creep: {
+        name: typeof c.name === 'string' ? c.name : null,
+        level: num(c.level, 0),
+        powers: c.powers && typeof c.powers === 'object' ? Object.fromEntries(Object.entries(c.powers).map(([k, v]) => [k, num(v, 0)])) : {},
+        spawned: !!c.spawned,
+        ticksToLive: optNumP(c.ticksToLive),
+        ops: num(c.ops, 0),
+        room: typeof c.room === 'string' ? c.room : null,
+        freeLevels: num(c.freeLevels, 0),
+      },
+    };
+  }
+
   // Memory by key, measured every 1,000 ticks (bot lib.report memoryBreakdown).
   if (rawGlobal.memory && typeof rawGlobal.memory === 'object' && Array.isArray(rawGlobal.memory.keys)) {
     const m = rawGlobal.memory;

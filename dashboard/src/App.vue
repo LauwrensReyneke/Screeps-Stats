@@ -119,6 +119,7 @@
         <template v-else-if="view === 'growth'">
           <GclPanel :key="`gcl-${loadedRange}`" class="rise" style="animation-delay: 30ms" :history="history" :roomSeries="roomSeries" :rooms="rooms" :boostStatus="data.global?.market?.boostBuyStatus || null" :chem="data.global?.chem || null" :gclExport="data.global?.gclExport || []" />
           <ChemPanel :key="`chem-${loadedRange}`" class="rise" style="animation-delay: 60ms" :chem="data.global?.chem || null" :rooms="rooms" :tickMs="tickMs" :tick="data.tick || 0" :history="history" />
+          <PowerPanel class="rise" style="animation-delay: 90ms" :power="data.global?.power || null" />
         </template>
 
         <!-- ── Economy: where the energy comes from and goes ─────────────── -->
@@ -174,6 +175,7 @@ import OverviewHero from './components/OverviewHero.vue';
 import RoomBuffers from './components/RoomBuffers.vue';
 import GaugeChart from './components/GaugeChart.vue';
 import MemoryPanel from './components/MemoryPanel.vue';
+import PowerPanel from './components/PowerPanel.vue';
 import { isDark } from './lib/theme.js';
 import { fmtInt, fmtCompact, fmtDuration, fmtBytes, fmtSigned } from './lib/format.js';
 import { buildAlerts, currentEta, msPerTick, trueCpu, creditBurn, CREDIT_FLOOR } from './lib/derive.js';

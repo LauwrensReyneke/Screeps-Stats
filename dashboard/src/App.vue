@@ -61,7 +61,7 @@
               :sub="cpuSub"
               :meter="cpuMeter"
               :spark="history.map((r) => r.cpu_used)"
-              info="Average CPU per tick over the selected range, from the bucket's change (a pixel adds 10,000 back): what the game charges, end-of-tick Memory writes included. 'bot avg' is the bot's own 100-tick average, which misses those (about 1.4 low). Pixels are generated below 17; the target is 18, the extra CPU going to remote mining."
+              info="Average CPU per tick over the selected range, from the bucket's change (a pixel adds 10,000 back): what the game charges, end-of-tick Memory writes included. 'bot avg' is the bot's own 100-tick average, which since 2026-12-14 adds the end-of-tick overhead it learns from the bucket, so the two should agree. Pixels are generated below 17; the target is 18, the extra CPU going to remote mining."
             />
             <KpiCard
               label="Bucket" :icon="faBucket" :tone="bucketTone"
@@ -322,7 +322,10 @@ const cpuTone = computed(() => (avgCpu.value > cpuLimit.value ? 'rose' : avgCpu.
 const cpuSub = computed(() => {
   const parts = [];
   const botAvg = data.value?.cpu?.avg;
-  if (Number.isFinite(botAvg)) parts.push(`bot avg ${botAvg.toFixed(1)}`);
+  if (Number.isFinite(botAvg)) {
+    const oh = data.value?.cpu?.overhead;
+    parts.push(Number.isFinite(oh) && oh > 0 ? `bot avg ${botAvg.toFixed(1)} (+${oh.toFixed(1)} end of tick)` : `bot avg ${botAvg.toFixed(1)}`);
+  }
   parts.push(`now ${Number(data.value?.cpu?.used || 0).toFixed(1)}`);
   parts.push(`target ${cpuTarget.value}`);
   return parts.join(' · ');

@@ -12,8 +12,20 @@
     <Transition name="fade" mode="out-in">
       <div :key="tab">
         <template v-if="tab === 'energy'">
-          <ApexChart v-if="energySeries.length" type="area" height="300" :options="energyOptions" :series="energySeries" />
-          <EmptyChart v-else :height="300" />
+          <!-- One series: the colony's total, or one room (13 stacked colours
+               could not be told apart). -->
+          <div class="mb-1 flex items-center gap-2 text-xs">
+            <label for="colony-room" class="font-bold text-slate-500">Show</label>
+            <select
+              id="colony-room" v-model="energyRoom"
+              class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+            >
+              <option value="all">All rooms (total)</option>
+              <option v-for="n in energyRooms" :key="n" :value="n">{{ n }}</option>
+            </select>
+          </div>
+          <ApexChart v-if="shownEnergy.length && shownEnergy[0].data.length" :key="energyRoom" type="area" height="280" :options="energyOptions" :series="shownEnergy" />
+          <EmptyChart v-else :height="280" />
         </template>
 
         <template v-else-if="tab === 'population'">
@@ -102,12 +114,21 @@ const energyTotals = computed(() => {
 // depended on the series were rebuilt on every refresh, and ApexCharts'
 // updateOptions on a stacked chart dropped the y-axis label formatter:
 // the axis read 500000 until the chart happened to remount.
+const energyRoom = usePref('colonyEnergyRoom', 'all');
+const energyRooms = computed(() => energySeries.value.map((s) => s.name));
+const shownEnergy = computed(() => {
+  if (energyRoom.value === 'all' || !energyRooms.value.includes(energyRoom.value)) {
+    return [{ name: 'All rooms', data: energyTotals.value }];
+  }
+  return energySeries.value.filter((s) => s.name === energyRoom.value);
+});
 const energyOptions = base({
-  chart: { stacked: true },
-  stroke: { width: 1 },
-  fill: { type: 'gradient', gradient: { opacityFrom: 0.5, opacityTo: 0.2 } },
-  yaxis: [{ labels: { formatter: (v) => fmtCompact(v) } }],
-  tooltip: { shared: true, y: { formatter: (v) => fmtCompact(v, 2) } },
+  colors: [PALETTE.indigo],
+  stroke: { width: 2 },
+  fill: { type: 'gradient', gradient: { opacityFrom: 0.3, opacityTo: 0.03 } },
+  yaxis: [{ min: 0, labels: { formatter: (v) => fmtCompact(v) } }],
+  legend: { show: false },
+  tooltip: { y: { formatter: (v) => fmtCompact(v, 2) } },
 });
 
 const populationSeries = computed(() => {

@@ -80,6 +80,8 @@ function normalizeStats(raw, fallbackShard) {
     start:  num(rawCpu.start ?? rawCpu.used, 0),
     // The bot's 100-tick average: what its CPU gates read.
     avg:    rawCpu.avg === null || rawCpu.avg === undefined ? null : num(rawCpu.avg, 0),
+    // End-of-tick CPU the loop's own sample misses, learned from the bucket (bot lib.cpu).
+    overhead: rawCpu.overhead === null || rawCpu.overhead === undefined ? null : num(rawCpu.overhead, 0),
   };
   // The gates themselves: pixels below `pixels`, remote operations start below
   // `remoteAdd` and spawn below `remoteSpawn` (bot main.js).

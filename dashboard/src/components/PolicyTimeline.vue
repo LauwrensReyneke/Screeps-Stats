@@ -47,12 +47,13 @@ const props = defineProps({
   ownedRooms: { type: Array, default: () => [] },
 });
 
+// Normal is quiet so the rooms that run short stand out.
 const COLOR = {
   surplus: 'bg-sky-400',
-  normal: 'bg-emerald-300',
-  deficit: 'bg-rose-400',
+  normal: 'bg-slate-200',
+  deficit: 'bg-rose-500',
   bootstrap: 'bg-amber-400',
-  none: 'bg-slate-100',
+  none: 'bg-slate-100/50',
 };
 
 // One column per time bucket any room reported in.

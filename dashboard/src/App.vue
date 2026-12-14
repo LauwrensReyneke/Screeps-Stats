@@ -3,6 +3,9 @@
     <AppHeader
       v-model:range="range"
       v-model:shard="shard"
+      v-model:view="view"
+      :views="VIEWS"
+      :badges="{ overview: alertBadge }"
       :ranges="RANGES"
       :shards="shardOptions"
       :status="status"
@@ -12,14 +15,16 @@
       @refresh="refreshAll"
     />
 
-    <main class="mx-auto flex w-full max-w-[1400px] flex-col gap-5 px-5 py-6">
+    <!-- Keyed by theme: charts take their colours when built, so a theme
+         switch rebuilds them. -->
+    <main :key="isDark ? 'dark' : 'light'" class="mx-auto flex w-full max-w-[1400px] flex-col gap-5 px-4 py-6 sm:px-6">
       <!-- loading -->
       <template v-if="!data && status === 'loading'">
+        <div class="card h-40 animate-pulse"></div>
         <div class="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
           <div v-for="i in 6" :key="i" class="card h-36 animate-pulse"></div>
         </div>
-        <div class="card h-24 animate-pulse"></div>
-        <div class="grid gap-5 xl:grid-cols-2"><div class="card h-96 animate-pulse"></div><div class="card h-96 animate-pulse"></div></div>
+        <div class="grid gap-5 xl:grid-cols-2"><div class="card h-80 animate-pulse"></div><div class="card h-80 animate-pulse"></div></div>
       </template>
 
       <!-- error with nothing to show -->
@@ -27,86 +32,100 @@
         <font-awesome-icon :icon="faPlugCircleXmark" class="text-4xl text-rose-400" />
         <p class="mt-3 text-lg font-bold text-slate-900">Can't reach the stats API</p>
         <p class="mt-1 text-sm text-slate-500">{{ errorMessage }}</p>
-        <button type="button" class="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-700" @click="refreshAll">Try again</button>
+        <button type="button" class="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-snow hover:bg-indigo-700" @click="refreshAll">Try again</button>
       </div>
 
       <template v-else>
-        <div v-if="status === 'stale'" class="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
+        <div v-if="status === 'stale'" class="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
           <font-awesome-icon :icon="faClockRotateLeft" /> Showing the last good snapshot — {{ errorMessage }}
         </div>
 
-        <!-- KPIs -->
-        <section class="rise grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-          <KpiCard
-            label="CPU" :icon="faMicrochip" :tone="cpuTone"
-            :value="avgCpu.toFixed(1)" :unit="`/ ${cpuLimit}`"
-            :sub="cpuSub"
-            :spark="history.map((r) => r.cpu_used)"
-            info="Average CPU per tick over the selected range: the bot's own 100-tick average where recorded, otherwise from the bucket's change (a pixel adds 10,000 back). Pixels are generated below 17; the target is 18, the extra CPU going to remote mining."
-          />
-          <KpiCard
-            label="Bucket" :icon="faBucket" :tone="bucketTone"
-            :value="fmtCompact(data.cpu.bucket)"
-            :sub="pixelsSub"
-            :spark="history.map((r) => r.cpu_bucket)"
-            info="Banked CPU. With pixel generation on, it cycles 0 → 10,000 by design; a bucket that stays low while CPU is above the limit is the problem."
-          />
-          <KpiCard
-            label="GCL" :icon="faArrowUpRightDots" tone="violet"
-            :value="data.global?.gcl?.level || 0"
-            :sub="gclSub"
-            :spark="history.filter((r) => r.gcl_progress_total).map((r) => r.gcl_progress / r.gcl_progress_total)"
-            info="Global control level: each level is one more room you may claim. The ETA uses the progress rate across the range."
-          />
-          <KpiCard
-            label="Rooms" :icon="faLayerGroup" tone="sky"
-            :value="ownedRooms.length" :unit="`/ ${data.global?.gcl?.level || '—'}`"
-            :sub="roomsSub"
-            :spark="history.map((r) => r.owned_rooms || r.total_rooms)"
-            info="Rooms owned against the GCL cap. A free slot means the colony may expand."
-          />
-          <KpiCard
-            label="Creeps" :icon="faUsers" tone="indigo"
-            :value="fmtInt(data.totals?.creeps || 0)"
-            :sub="data.cpuPerCreep ? `${data.cpuPerCreep.toFixed(3)} CPU each` : ''"
-            :spark="history.map((r) => r.total_creeps)"
-            info="Total creeps and CPU per creep. One game action costs 0.2 CPU, so ~0.2 per creep is near the floor."
-          />
-          <KpiCard
-            label="Credits" :icon="faCoins" tone="emerald"
-            :value="fmtCompact(data.global?.credits || 0)"
-            :delta="creditsDelta"
-            :sub="marketSub"
-            :spark="history.map((r) => r.credits)"
-            info="Market credits, with the change over the selected range, and what the bot has spent buying energy and upgrade boosts in its current budget window."
-          />
-        </section>
+        <div class="rise">
+          <h2 class="text-xl font-extrabold tracking-tight text-slate-900">{{ currentView.title }}</h2>
+          <p class="mt-0.5 text-sm text-slate-500">{{ currentView.blurb }}</p>
+        </div>
 
-        <LimitingPanel class="rise" style="animation-delay: 50ms" :data="data ? { ...data, rooms } : null" />
+        <!-- ── Overview: how are we doing, on one screen ─────────────────── -->
+        <template v-if="view === 'overview'">
+          <OverviewHero class="rise" style="animation-delay: 30ms" :data="{ ...data, rooms }" :eta="gclEta" :cpu="avgCpu" :cpuTarget="cpuTarget" />
 
-        <AlertsPanel class="rise" style="animation-delay: 60ms" :alerts="alerts" @open-room="openRoom" />
+          <section class="rise grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6" style="animation-delay: 60ms">
+            <KpiCard
+              label="CPU" :icon="faMicrochip" :tone="cpuTone"
+              :value="avgCpu.toFixed(1)" :unit="`/ ${cpuLimit}`"
+              :sub="cpuSub"
+              :spark="history.map((r) => r.cpu_used)"
+              info="Average CPU per tick over the selected range, from the bucket's change (a pixel adds 10,000 back): what the game charges, end-of-tick Memory writes included. 'bot avg' is the bot's own 100-tick average, which misses those (about 1.4 low). Pixels are generated below 17; the target is 18, the extra CPU going to remote mining."
+            />
+            <KpiCard
+              label="Bucket" :icon="faBucket" :tone="bucketTone"
+              :value="fmtCompact(data.cpu.bucket)"
+              :sub="pixelsSub"
+              :spark="history.map((r) => r.cpu_bucket)"
+              info="Banked CPU. With pixel generation on, it cycles 0 → 10,000 by design; a bucket that stays low while CPU is above the limit is the problem."
+            />
+            <KpiCard
+              label="GCL" :icon="faArrowUpRightDots" tone="violet"
+              :value="data.global?.gcl?.level || 0"
+              :sub="gclSub"
+              :spark="history.filter((r) => r.gcl_progress_total).map((r) => r.gcl_progress / r.gcl_progress_total)"
+              info="Global control level: each level is one more room you may claim. The ETA uses the progress rate across the range."
+            />
+            <KpiCard
+              label="Rooms" :icon="faLayerGroup" tone="sky"
+              :value="ownedRooms.length" :unit="`/ ${data.global?.gcl?.level || '—'}`"
+              :sub="roomsSub"
+              :spark="history.map((r) => r.owned_rooms || r.total_rooms)"
+              info="Rooms owned against the GCL cap. A free slot means the colony may expand."
+            />
+            <KpiCard
+              label="Creeps" :icon="faUsers" tone="indigo"
+              :value="fmtInt(data.totals?.creeps || 0)"
+              :sub="data.cpuPerCreep ? `${data.cpuPerCreep.toFixed(3)} CPU each` : ''"
+              :spark="history.map((r) => r.total_creeps)"
+              info="Total creeps and CPU per creep. One game action costs 0.2 CPU, so ~0.2 per creep is near the floor."
+            />
+            <KpiCard
+              label="Credits" :icon="faCoins" tone="emerald"
+              :value="fmtCompact(data.global?.credits || 0)"
+              :delta="creditsDelta"
+              :sub="marketSub"
+              :spark="history.map((r) => r.credits)"
+              info="Market credits, with the change over the selected range, what the bot spends a day, and how long until the 20M floor below which it stops buying."
+            />
+          </section>
 
+          <LimitingPanel class="rise" style="animation-delay: 90ms" :data="{ ...data, rooms }" />
+
+          <AlertsPanel class="rise" style="animation-delay: 120ms" :alerts="alerts" @open-room="openRoom" />
+        </template>
+
+        <!-- ── Growth: GCL and the boosts that speed it up ───────────────── -->
         <!-- Keyed by range: a range switch remounts the time-series charts. Updated
              in place, ApexCharts kept the old range's axes (a 24h series drawn on
              the 1h x-axis, its y-axis clipped). The key is the range of the data
              on screen, so the remount comes with the new data, not before it.
              Refreshes still update in place. -->
-        <GclPanel :key="`gcl-${loadedRange}`" class="rise" style="animation-delay: 120ms" :history="history" :roomSeries="roomSeries" :rooms="rooms" :boostStatus="data.global?.market?.boostBuyStatus || null" :chem="data.global?.chem || null" :gclExport="data.global?.gclExport || []" />
+        <template v-else-if="view === 'growth'">
+          <GclPanel :key="`gcl-${loadedRange}`" class="rise" style="animation-delay: 30ms" :history="history" :roomSeries="roomSeries" :rooms="rooms" :boostStatus="data.global?.market?.boostBuyStatus || null" :chem="data.global?.chem || null" :gclExport="data.global?.gclExport || []" />
+          <ChemPanel :key="`chem-${loadedRange}`" class="rise" style="animation-delay: 60ms" :chem="data.global?.chem || null" :rooms="rooms" :tickMs="tickMs" :tick="data.tick || 0" :history="history" />
+        </template>
 
-        <ChemPanel :key="`chem-${loadedRange}`" class="rise" style="animation-delay: 128ms" :chem="data.global?.chem || null" :rooms="rooms" :tickMs="tickMs" :tick="data.tick || 0" :history="history" />
+        <!-- ── Economy: where the energy comes from and goes ─────────────── -->
+        <template v-else-if="view === 'economy'">
+          <EnergyPanel class="rise" style="animation-delay: 30ms" :energy="data.global?.energy || null" />
+          <PolicyTimeline :key="`policy-${loadedRange}`" class="rise" style="animation-delay: 60ms" :roomSeries="roomSeries" :ownedRooms="ownedRooms.map((r) => r.name)" />
+          <section :key="`econ-${loadedRange}`" class="rise grid items-start gap-5 xl:grid-cols-2" style="animation-delay: 90ms">
+            <RemotePanel :remote="data.global?.remote || {}" :cpu="data.cpu || null" />
+            <ColonyPanel :history="history" :roomSeries="roomSeries" :ownedRooms="ownedRooms.map((r) => r.name)" />
+          </section>
+        </template>
 
-        <EnergyPanel class="rise" style="animation-delay: 135ms" :energy="data.global?.energy || null" />
-
-        <RemotePanel class="rise" style="animation-delay: 150ms" :remote="data.global?.remote || {}" :cpu="data.cpu || null" />
-
-        <PolicyTimeline :key="`policy-${loadedRange}`" class="rise" style="animation-delay: 165ms" :roomSeries="roomSeries" :ownedRooms="ownedRooms.map((r) => r.name)" />
-
-        <section :key="`charts-${loadedRange}`" class="rise grid items-start gap-5 xl:grid-cols-2" style="animation-delay: 180ms">
-          <CpuPanel :history="history" :data="data" />
-          <ColonyPanel :history="history" :roomSeries="roomSeries" :ownedRooms="ownedRooms.map((r) => r.name)" />
-        </section>
-
-        <RoomsTable class="rise" style="animation-delay: 240ms" :rooms="rooms" :roomSeries="roomSeries" @open="openRoom" />
+        <!-- ── Systems: CPU and every room ───────────────────────────────── -->
+        <template v-else>
+          <CpuPanel :key="`cpu-${loadedRange}`" class="rise" style="animation-delay: 30ms" :history="history" :data="data" />
+          <RoomsTable class="rise" style="animation-delay: 60ms" :rooms="rooms" :roomSeries="roomSeries" @open="openRoom" />
+        </template>
 
         <p class="pb-2 text-center text-xs text-slate-400">
           {{ history.length }} points over {{ rangeLabel }}<span v-if="bucketMs"> · one point per {{ fmtDuration(bucketMs) }}</span>
@@ -137,6 +156,8 @@ import EnergyPanel from './components/EnergyPanel.vue';
 import ChemPanel from './components/ChemPanel.vue';
 import LimitingPanel from './components/LimitingPanel.vue';
 import PolicyTimeline from './components/PolicyTimeline.vue';
+import OverviewHero from './components/OverviewHero.vue';
+import { isDark } from './lib/theme.js';
 import { fmtInt, fmtCompact, fmtDuration, fmtBytes, fmtSigned } from './lib/format.js';
 import { buildAlerts, currentEta, msPerTick, trueCpu, creditBurn } from './lib/derive.js';
 import { usePref } from './lib/prefs.js';
@@ -155,6 +176,29 @@ const ROOM_POINTS = 120;
 const POLL_MS = 60_000;
 
 const range = usePref('range', '24h');
+
+const VIEWS = [
+  { key: 'overview', label: 'Overview', title: 'How the colony is doing',
+    blurb: 'Progress to the next GCL, what holds it back, and anything that needs attention.' },
+  { key: 'growth', label: 'Growth', title: 'GCL and boosts',
+    blurb: 'Where controller progress comes from, room by room, and the boost chemistry that multiplies it.' },
+  { key: 'economy', label: 'Economy', title: 'Energy',
+    blurb: 'Where the energy comes from and goes, which rooms run short, remote mining and the colony over time.' },
+  { key: 'systems', label: 'Systems', title: 'CPU and rooms',
+    blurb: 'CPU against its limit and target, where it goes, and every room in detail.' },
+];
+// The view is in the URL (#growth), so a view can be linked and survives a
+// reload; the remembered one is the fallback.
+const viewPref = usePref('view', 'overview');
+const fromHash = () => (VIEWS.some((v) => v.key === location.hash.slice(1)) ? location.hash.slice(1) : null);
+const view = ref(fromHash() || viewPref.value);
+watch(view, (v) => {
+  viewPref.value = v;
+  if (location.hash.slice(1) !== v) window.history.replaceState(null, '', `#${v}`);
+  window.scrollTo({ top: 0 });
+});
+window.addEventListener('hashchange', () => { const v = fromHash(); if (v) view.value = v; });
+const currentView = computed(() => VIEWS.find((v) => v.key === view.value) || VIEWS[0]);
 const shard = usePref('shard', 'all');
 
 const data = ref(null);
@@ -318,6 +362,8 @@ const marketSub = computed(() => {
 });
 
 const alerts = computed(() => buildAlerts({ data: data.value ? { ...data.value, rooms: rooms.value } : null, history: history.value }));
+// The Overview tab's badge: critical and warning alerts.
+const alertBadge = computed(() => alerts.value.filter((a) => a.level !== 'info').length || null);
 
 // ── drawer ─────────────────────────────────────────────────────────────────
 const drawerRoom = computed(() => rooms.value.find((r) => r.name === drawerRoomName.value) || null);

@@ -2,6 +2,7 @@
 // from base() so they read as one system.
 
 import { computed } from 'vue';
+import { isDark } from './theme.js';
 
 export const FONT = "'Karla Variable', Karla, ui-sans-serif, system-ui, sans-serif";
 
@@ -18,6 +19,14 @@ export const PALETTE = {
   grid: '#eef0f4',
   muted: '#94a3b8',
 };
+
+// Chart chrome by theme: axis text, grid lines, data-label ink. Read inside
+// option builders, so a theme switch rebuilds them.
+export function chrome() {
+  return isDark.value
+    ? { fore: '#94a1b5', grid: '#1f2a3e', ink: '#d3dbe6', tooltip: 'dark' }
+    : { fore: PALETTE.slate, grid: PALETTE.grid, ink: '#334155', tooltip: 'light' };
+}
 
 export const SERIES_COLORS = [
   PALETTE.indigo, PALETTE.sky, PALETTE.emerald, PALETTE.amber,
@@ -36,10 +45,11 @@ function merge(target, source) {
 }
 
 export function base(overrides = {}) {
+  const c = chrome();
   return merge({
     chart: {
       fontFamily: FONT,
-      foreColor: PALETTE.slate,
+      foreColor: c.fore,
       toolbar: { show: false },
       zoom: { enabled: false },
       // First draw eases in; a refresh morphs the data in place
@@ -54,7 +64,7 @@ export function base(overrides = {}) {
       background: 'transparent',
     },
     colors: SERIES_COLORS,
-    grid: { borderColor: PALETTE.grid, strokeDashArray: 3, padding: { left: 6, right: 6 } },
+    grid: { borderColor: c.grid, strokeDashArray: 3, padding: { left: 6, right: 6 } },
     dataLabels: { enabled: false },
     stroke: { width: 2, curve: 'smooth' },
     legend: {
@@ -73,7 +83,7 @@ export function base(overrides = {}) {
       tooltip: { enabled: false },
     },
     yaxis: { labels: { style: { fontSize: '11px' } } },
-    tooltip: { theme: 'light', x: { format: 'dd MMM HH:mm' }, style: { fontFamily: FONT } },
+    tooltip: { theme: c.tooltip, x: { format: 'dd MMM HH:mm' }, style: { fontFamily: FONT } },
     fill: { opacity: 1 },
   }, overrides);
 }

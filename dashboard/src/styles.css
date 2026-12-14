@@ -8,8 +8,11 @@
   }
 
   body {
-    @apply bg-[#f6f7f9] font-sans text-slate-900 antialiased;
+    @apply bg-canvas font-sans text-slate-900 antialiased;
     font-feature-settings: 'tnum' 0;
+    /* A faint wash of the accent at the top of the page. */
+    background-image: radial-gradient(1200px 400px at 50% -120px, rgb(var(--c-indigo-500) / 0.07), transparent 70%);
+    background-repeat: no-repeat;
   }
 
   ::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -20,8 +23,11 @@
 
 @layer components {
   .card {
-    @apply rounded-xl border border-slate-200/80 bg-white;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px -8px rgba(15, 23, 42, 0.06);
+    @apply rounded-2xl border border-slate-200/70 bg-white;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -14px rgba(15, 23, 42, 0.10);
+  }
+  .dark .card {
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px -16px rgba(0, 0, 0, 0.6);
   }
 
   /* KPI cards: a quiet lift on hover. */
@@ -29,7 +35,7 @@
     transition: box-shadow 200ms ease, transform 200ms ease, border-color 200ms ease;
   }
   .card-lift:hover {
-    @apply border-slate-300/80;
+    @apply border-slate-300/70;
     transform: translateY(-1px);
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 24px -12px rgba(15, 23, 42, 0.14);
   }
@@ -90,6 +96,15 @@
 }
 .rise {
   animation: rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+/* The animation's fill makes each section its own stacking context, so a
+   section painted later covered an info popover opened in the one above it
+   (the short "What limits GCL now" panel under "Needs attention"). The
+   section holding an open popover goes on top. */
+.rise:has([data-headlessui-state~='open']),
+.rise:focus-within {
+  position: relative;
+  z-index: 40;
 }
 
 @media (prefers-reduced-motion: reduce) {

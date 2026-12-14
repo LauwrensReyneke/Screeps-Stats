@@ -19,7 +19,7 @@
         <div class="flex h-7 w-full overflow-hidden rounded-lg bg-slate-100">
           <div
             v-for="seg in side.segments" :key="seg.key"
-            class="seg flex items-center justify-center overflow-hidden text-[10px] font-bold text-white"
+            class="seg flex items-center justify-center overflow-hidden text-[10px] font-bold text-snow"
             :class="seg.cls"
             :style="{ width: `${seg.pct}%` }"
             :title="`${seg.label}: ${fmt(seg.value)} / tick (${seg.pct.toFixed(0)}%)`"

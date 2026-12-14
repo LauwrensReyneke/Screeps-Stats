@@ -1,8 +1,8 @@
 <template>
-  <header class="sticky top-0 z-20 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
-    <div class="mx-auto flex w-full max-w-[1400px] flex-wrap items-center justify-between gap-3 px-5 py-3">
+  <header class="sticky top-0 z-20 border-b border-slate-200/70 bg-white/80 backdrop-blur-xl">
+    <div class="mx-auto flex w-full max-w-[1400px] flex-wrap items-center justify-between gap-3 px-4 pt-3 sm:px-6">
       <div class="flex items-center gap-3">
-        <div class="flex h-9 items-center rounded-lg bg-slate-900 px-2.5">
+        <div class="flex h-9 items-center rounded-xl bg-ink px-2.5 shadow-sm">
           <img :src="logo" alt="Screeps" class="h-5 w-auto" />
         </div>
         <div class="leading-tight">
@@ -58,6 +58,17 @@
 
         <button
           type="button"
+          class="flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+          :aria-label="`Theme: ${themeLabel}. Click to change`"
+          :title="`Theme: ${themeLabel}`"
+          @click="cycleTheme"
+        >
+          <font-awesome-icon :icon="themeIcon" class="text-xs" />
+          <span class="hidden sm:inline">{{ themeLabel }}</span>
+        </button>
+
+        <button
+          type="button"
           class="flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
           aria-label="Refresh now"
           @click="$emit('refresh')"
@@ -66,13 +77,33 @@
         </button>
       </div>
     </div>
+
+    <!-- Views -->
+    <nav class="mx-auto mt-2 flex w-full max-w-[1400px] gap-1 overflow-x-auto px-4 sm:px-6" aria-label="Views">
+      <button
+        v-for="v in views" :key="v.key" type="button"
+        class="relative flex shrink-0 items-center gap-2 px-3 pb-2.5 pt-1.5 text-sm font-bold transition-colors focus:outline-none focus-visible:text-indigo-600"
+        :class="view === v.key ? 'text-slate-900' : 'text-slate-500 hover:text-slate-800'"
+        :aria-current="view === v.key ? 'page' : undefined"
+        @click="$emit('update:view', v.key)"
+      >
+        <font-awesome-icon :icon="VIEW_ICONS[v.key]" class="text-xs" :class="view === v.key ? 'text-indigo-500' : 'text-slate-400'" />
+        {{ v.label }}
+        <span v-if="badges[v.key]" class="rounded-full bg-amber-100 px-1.5 text-[11px] font-bold tabular-nums text-amber-700">{{ badges[v.key] }}</span>
+        <span v-if="view === v.key" class="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-indigo-500"></span>
+      </button>
+    </nav>
   </header>
 </template>
 
 <script setup>
 import { computed } from 'vue';
 import { RadioGroup, RadioGroupLabel, RadioGroupOption, Listbox, ListboxButton, ListboxOptions, ListboxOption } from '@headlessui/vue';
-import { faLayerGroup, faChevronDown, faCheck, faRotateRight } from '@fortawesome/free-solid-svg-icons';
+import {
+  faLayerGroup, faChevronDown, faCheck, faRotateRight, faCircleHalfStroke, faSun, faMoon,
+  faHouse, faArrowTrendUp, faBolt, faMicrochip,
+} from '@fortawesome/free-solid-svg-icons';
+import { themePref, cycleTheme } from '../lib/theme.js';
 import logo from '../assets/screeps.svg';
 import { fmtInt } from '../lib/format.js';
 
@@ -85,8 +116,15 @@ const props = defineProps({
   updatedAgo: { type: String, default: null },
   tick: { type: Number, default: 0 },
   refreshing: { type: Boolean, default: false },
+  views: { type: Array, default: () => [] },
+  view: { type: String, default: 'overview' },
+  badges: { type: Object, default: () => ({}) },
 });
-defineEmits(['update:range', 'update:shard', 'refresh']);
+defineEmits(['update:range', 'update:shard', 'update:view', 'refresh']);
+
+const VIEW_ICONS = { overview: faHouse, growth: faArrowTrendUp, economy: faBolt, systems: faMicrochip };
+const themeLabel = computed(() => ({ system: 'Auto', light: 'Light', dark: 'Dark' }[themePref.value] || 'Auto'));
+const themeIcon = computed(() => ({ system: faCircleHalfStroke, light: faSun, dark: faMoon }[themePref.value] || faCircleHalfStroke));
 
 const shardCount = computed(() => props.shards.length);
 const statusLabel = computed(() => ({ loading: 'Connecting', ok: 'Live', stale: 'Stale', error: 'Offline' }[props.status] || props.status));

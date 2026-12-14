@@ -2,7 +2,7 @@
   <TransitionRoot :show="open" as="template">
     <Dialog as="div" class="relative z-40" :initialFocus="closeButton" @close="$emit('close')">
       <TransitionChild as="template" enter="ease-out duration-200" enter-from="opacity-0" enter-to="opacity-100" leave="ease-in duration-150" leave-from="opacity-100" leave-to="opacity-0">
-        <div class="fixed inset-0 bg-slate-900/25 backdrop-blur-[2px]" />
+        <div class="fixed inset-0 bg-ink/40 backdrop-blur-[2px]" />
       </TransitionChild>
 
       <div class="fixed inset-0 overflow-hidden">

@@ -78,7 +78,7 @@ import { faMicrochip } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 import TabSwitch from './TabSwitch.vue';
 import EmptyChart from './EmptyChart.vue';
-import { base, PALETTE, SERIES_COLORS, stableOptions } from '../lib/apex.js';
+import { base, chrome, PALETTE, SERIES_COLORS, stableOptions } from '../lib/apex.js';
 import { usePref } from '../lib/prefs.js';
 import { trueCpu } from '../lib/derive.js';
 
@@ -214,7 +214,7 @@ const phaseOptions = stableOptions(() => base({
   plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '62%', distributed: true } },
   colors: phaseRows.value.map((_, i) => SERIES_COLORS[i % SERIES_COLORS.length]),
   legend: { show: false },
-  dataLabels: { enabled: true, formatter: (v) => v.toFixed(2), style: { fontSize: '11px', fontWeight: 700, colors: ['#334155'] }, offsetX: 18 },
+  dataLabels: { enabled: true, formatter: (v) => v.toFixed(2), style: { fontSize: '11px', fontWeight: 700, colors: [chrome().ink] }, offsetX: 18 },
   xaxis: { type: 'category', categories: phaseRows.value.map((p) => p.name), labels: { formatter: (v) => Number(v).toFixed(1) } },
   grid: { yaxis: { lines: { show: false } } },
   tooltip: { y: { formatter: (v) => `${v.toFixed(3)} CPU` } },

@@ -173,8 +173,8 @@ const idleBands = computed(() => {
   return bands;
 });
 const boostOptions = stableOptions(() => base({
-  colors: [PALETTE.indigo, PALETTE.violet],
-  stroke: { width: [1.5, 2] },
+  colors: [PALETTE.indigo, PALETTE.emerald],
+  stroke: { width: [1.5, 2.5] },
   fill: { type: ['gradient', 'solid'], gradient: { opacityFrom: 0.25, opacityTo: 0.02 } },
   yaxis: [
     { min: 0, max: 100, labels: { formatter: (v) => `${Math.round(v)}%` }, title: { text: 'boosted', style: { fontWeight: 600 } } },

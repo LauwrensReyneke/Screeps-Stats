@@ -52,7 +52,7 @@ import ApexChart from 'vue3-apexcharts';
 import { faArrowUpRightDots } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 import EmptyChart from './EmptyChart.vue';
-import { base, PALETTE, stableOptions } from '../lib/apex.js';
+import { base, chrome, PALETTE, stableOptions } from '../lib/apex.js';
 import { fmtCompact, fmtDuration, fmtInt } from '../lib/format.js';
 import { currentEta, msPerTick, etaTrend } from '../lib/derive.js';
 
@@ -187,7 +187,7 @@ const barOptions = stableOptions(() => base({
     enabled: true,
     offsetX: 22,
     formatter: (v) => v.toFixed(1),
-    style: { fontSize: '11px', fontWeight: 700, colors: ['#334155'] },
+    style: { fontSize: '11px', fontWeight: 700, colors: [chrome().ink] },
   },
   xaxis: { type: 'category', categories: bars.value.map((b) => `${b.name} · ${b.rcl}`), labels: { formatter: (v) => Math.round(v) } },
   yaxis: [{ labels: { style: { fontSize: '11px', fontWeight: 600 } } }],

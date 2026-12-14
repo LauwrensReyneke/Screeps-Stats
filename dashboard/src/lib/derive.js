@@ -199,22 +199,20 @@ const PIXEL_COST = 10000;
 export const CREDIT_FLOOR = 20_000_000;
 
 /**
- * Average CPU over the range as the bot spends it.
+ * Average CPU over the range as the game charges it.
  *
- * The bot's own 100-tick average (metrics.cpuAvg) where recorded; otherwise
- * from the bucket: limit - Δbucket/Δticks, adding a pixel's 10,000 back for
- * each one generated. A sampled tick's CPU is noisy (17.5 sampled against
- * 16.3 true over one hour). Pairs sitting at the bucket cap are skipped: a
- * full bucket throws unused CPU away, so its change says nothing.
+ * From the bucket: limit - Δbucket/Δticks, adding a pixel's 10,000 back for
+ * each one generated. That counts everything, including the end-of-tick
+ * Memory and segment writes that the bot's own 100-tick average (metrics.cpuAvg)
+ * never sees: 17.3 from the bucket against 15.9 from the bot over one hour
+ * (2026-12-14). Pairs sitting at the bucket cap are skipped: a full bucket
+ * throws unused CPU away, so its change says nothing. The bot's average, then
+ * sampled ticks, only when the bucket cannot be read.
  *
- * @returns {{value: number, source: 'bot'|'bucket'|'sampled'}|null}
+ * @returns {{value: number, source: 'bucket'|'bot'|'sampled'}|null}
  */
 export function trueCpu(rows) {
   const list = rows || [];
-  const withAvg = list.filter((r) => Number.isFinite(r.metrics?.cpuAvg));
-  if (withAvg.length && withAvg.length >= list.length / 2) {
-    return { value: withAvg.reduce((s, r) => s + r.metrics.cpuAvg, 0) / withAvg.length, source: 'bot' };
-  }
   const pts = list.filter((r) => Number(r.tick) > 0 && Number.isFinite(Number(r.bucket_last)));
   let ticks = 0;
   let used = 0;
@@ -230,6 +228,8 @@ export function trueCpu(rows) {
     ticks += dt;
   }
   if (ticks >= 100) return { value: used / ticks, source: 'bucket' };
+  const withAvg = list.filter((r) => Number.isFinite(r.metrics?.cpuAvg));
+  if (withAvg.length) return { value: withAvg.reduce((s, r) => s + r.metrics.cpuAvg, 0) / withAvg.length, source: 'bot' };
   if (!list.length) return null;
   return { value: list.reduce((s, r) => s + (Number(r.cpu_used) || 0), 0) / list.length, source: 'sampled' };
 }

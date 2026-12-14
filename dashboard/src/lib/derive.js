@@ -195,8 +195,9 @@ export function currentEta(rows, keys) {
 
 const BUCKET_CAP = 10000;
 const PIXEL_COST = 10000;
-// The bot stops buying (energy, minerals) below this many credits.
-export const CREDIT_FLOOR = 20_000_000;
+// The bot buys chain minerals down to this reserve (ECO-25, 2026-12-14; was
+// 20M). Energy is only bought above 150M credits.
+export const CREDIT_FLOOR = 1_000_000;
 
 /**
  * Average CPU over the range as the game charges it.
@@ -374,8 +375,8 @@ export function economyAlerts({ data, history }) {
   if (burn && burn.daysToFloor !== null && burn.daysToFloor < 7) {
     alerts.push({
       level: 'warning',
-      title: `Credits reach the buying floor in ~${burn.daysToFloor.toFixed(1)} days`,
-      detail: `${Math.round(burn.perDay / 1e5) / 10}M a day over the range; below 20M the bot stops buying minerals and energy`,
+      title: `Credits reach the 1M reserve in ~${burn.daysToFloor.toFixed(1)} days`,
+      detail: `${Math.round(burn.perDay / 1e5) / 10}M a day over the range; below the 1M reserve the bot stops buying chain minerals`,
     });
   }
   return alerts;

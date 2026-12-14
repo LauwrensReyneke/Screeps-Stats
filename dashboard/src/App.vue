@@ -101,7 +101,7 @@
               :sub="marketSub"
               :meter="creditsMeter"
               :spark="history.map((r) => r.credits)"
-              info="Market credits, with the change over the selected range, what the bot spends a day, and how long until the 20M floor below which it stops buying."
+              info="Market credits, with the change over the selected range, what the bot spends a day, and how long until the 1M reserve, below which it stops buying chain minerals (energy is bought only above 150M)."
             />
           </section>
 
@@ -474,8 +474,8 @@ const creditsMeter = computed(() => {
   return {
     value: c, max,
     status: c < CREDIT_FLOOR ? 'critical' : days !== null && days !== undefined && days < 3 ? 'critical' : days !== null && days !== undefined && days < 7 ? 'warning' : 'good',
-    markers: [{ at: CREDIT_FLOOR, label: 'buying stops below 20M' }],
-    caption: `${fmtCompact(Math.max(0, c - CREDIT_FLOOR))} above the 20M buying floor`,
+    markers: [{ at: CREDIT_FLOOR, label: 'mineral buying stops below 1M' }],
+    caption: `${fmtCompact(Math.max(0, c - CREDIT_FLOOR))} above the 1M reserve`,
   };
 });
 
@@ -496,7 +496,7 @@ const marketSub = computed(() => {
   const burn = creditBurn(history.value);
   if (burn && burn.perDay < 0) {
     const perDay = `${fmtCompact(-burn.perDay)}/day spent`;
-    return burn.daysToFloor !== null ? `${perDay} · 20M floor in ${burn.daysToFloor.toFixed(1)}d` : perDay;
+    return burn.daysToFloor !== null ? `${perDay} · 1M reserve in ${burn.daysToFloor.toFixed(1)}d` : perDay;
   }
   if (!m) return '';
   const parts = [];

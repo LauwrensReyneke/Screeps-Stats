@@ -79,7 +79,10 @@
     </div>
 
     <!-- Views -->
-    <nav class="mx-auto mt-2 flex w-full max-w-[1400px] gap-1 overflow-x-auto px-4 sm:px-6" aria-label="Views">
+    <!-- Scrolls sideways on a narrow screen, never down, and shows no bar:
+         overflow-x: auto turns overflow-y to auto too, and the underline 1px
+         below the edge made the bar scroll (a scrollbar beside the tabs). -->
+    <nav class="no-scrollbar mx-auto mt-2 flex w-full max-w-[1400px] gap-1 overflow-x-auto overflow-y-hidden px-4 sm:px-6" aria-label="Views">
       <button
         v-for="v in views" :key="v.key" type="button"
         class="relative flex shrink-0 items-center gap-2 px-3 pb-2.5 pt-1.5 text-sm font-bold transition-colors focus:outline-none focus-visible:text-indigo-600"
@@ -90,7 +93,7 @@
         <font-awesome-icon :icon="VIEW_ICONS[v.key]" class="text-xs" :class="view === v.key ? 'text-indigo-500' : 'text-slate-400'" />
         {{ v.label }}
         <span v-if="badges[v.key]" class="rounded-full bg-amber-100 px-1.5 text-[11px] font-bold tabular-nums text-amber-700">{{ badges[v.key] }}</span>
-        <span v-if="view === v.key" class="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-indigo-500"></span>
+        <span v-if="view === v.key" class="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-indigo-500"></span>
       </button>
     </nav>
   </header>

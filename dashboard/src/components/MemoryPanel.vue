@@ -28,14 +28,19 @@ const rows = computed(() => {
   return keys.slice(0, 12).map((k) => ({
     key: k.key,
     label: k.key,
+    // The largest entry and what fills it most.
     sub: k.top.length
-      ? `${k.entries ? `${fmtInt(k.entries)} entries · ` : ''}${k.top.map((t) => `${t.key} ${fmtBytes(t.bytes)}`).join(', ')}`
+      ? `${k.entries ? `${fmtInt(k.entries)} entries · ` : ''}${k.top[0].key} ${fmtBytes(k.top[0].bytes)}` +
+        ((k.top[0].fields || []).length ? ` (${k.top[0].fields.slice(0, 2).map((f) => `${f.key} ${fmtBytes(f.bytes)}`).join(', ')})` : '')
       : (k.entries ? `${fmtInt(k.entries)} entries` : ''),
     value: k.bytes,
     max,
     display: fmtBytes(k.bytes),
     status: 'neutral',
-    title: `${k.key}: ${fmtInt(k.bytes)} bytes${k.top.length ? ` · largest: ${k.top.map((t) => `${t.key} ${fmtInt(t.bytes)}`).join(', ')}` : ''}`,
+    // Hover: each largest entry with its largest fields.
+    title: `${k.key}: ${fmtInt(k.bytes)} bytes` + (k.top.length
+      ? '\n' + k.top.map((t) => `${t.key} ${fmtInt(t.bytes)}${(t.fields || []).length ? `: ${t.fields.map((f) => `${f.key} ${fmtInt(f.bytes)}`).join(', ')}` : ''}`).join('\n')
+      : ''),
   }));
 });
 

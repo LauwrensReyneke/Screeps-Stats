@@ -248,7 +248,12 @@ function normalizeStats(raw, fallbackShard) {
         key: k.key,
         bytes: num(k.bytes, 0),
         entries: num(k.entries, 0),
-        top: Array.isArray(k.top) ? k.top.filter((t) => t && typeof t.key === 'string').map((t) => ({ key: t.key, bytes: num(t.bytes, 0) })) : [],
+        top: Array.isArray(k.top) ? k.top.filter((t) => t && typeof t.key === 'string').map((t) => ({
+          key: t.key,
+          bytes: num(t.bytes, 0),
+          // The entry's largest fields (bot 2026-12-14).
+          fields: Array.isArray(t.fields) ? t.fields.filter((f) => f && typeof f.key === 'string').map((f) => ({ key: f.key, bytes: num(f.bytes, 0) })) : [],
+        })) : [],
       })),
     };
   }

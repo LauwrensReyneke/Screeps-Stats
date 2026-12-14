@@ -113,14 +113,20 @@ export function buildAlerts({ data, history }) {
 
   const rows = history || [];
   if (rows.length >= 5) {
-    const avg = rows.reduce((s, r) => s + (Number(r.cpu_used) || 0), 0) / rows.length;
+    const cpu = trueCpu(rows);
+    const avg = cpu ? cpu.value : 0;
     const limit = Number(rows[rows.length - 1].cpu_limit) || Number(data.cpu?.limit) || 0;
+    // The target is where remote creeps stop spawning (18 since 2026-12-14);
+    // between the pixel gate and it is CPU spent on purpose.
+    const target = Number(data.cpu?.gates?.remoteSpawn) || limit * 0.9;
     if (limit && avg > limit) {
       alerts.push({ level: 'critical', title: 'CPU over limit', detail: `averaging ${avg.toFixed(1)} of ${limit} — the bucket is draining` });
-    } else if (limit && avg > limit * 0.85) {
-      alerts.push({ level: 'warning', title: 'CPU near limit', detail: `averaging ${avg.toFixed(1)} of ${limit} — pixel generation is paused above 85%` });
+    } else if (limit && avg > target) {
+      alerts.push({ level: 'warning', title: 'CPU over target', detail: `averaging ${avg.toFixed(1)}, target ${target} — remote creeps stop spawning above it` });
     }
   }
+
+  alerts.push(...economyAlerts({ data, history: rows }));
 
   const order = { critical: 0, warning: 1, info: 2 };
   return alerts.sort((a, b) => order[a.level] - order[b.level]);
@@ -183,4 +189,192 @@ export function currentEta(rows, keys) {
   if (!e) return null;
   const tickMs = msPerTick(rows);
   return { msLeft: e.msLeft, perHour: tickMs ? e.perTick * (3_600_000 / tickMs) : null, ticksLeft: e.ticksLeft };
+}
+
+// ─── CPU, credits and what limits GCL (2026-12-14) ───────────────────────────
+
+const BUCKET_CAP = 10000;
+const PIXEL_COST = 10000;
+// The bot stops buying (energy, minerals) below this many credits.
+export const CREDIT_FLOOR = 20_000_000;
+
+/**
+ * Average CPU over the range as the bot spends it.
+ *
+ * The bot's own 100-tick average (metrics.cpuAvg) where recorded; otherwise
+ * from the bucket: limit - Δbucket/Δticks, adding a pixel's 10,000 back for
+ * each one generated. A sampled tick's CPU is noisy (17.5 sampled against
+ * 16.3 true over one hour). Pairs sitting at the bucket cap are skipped: a
+ * full bucket throws unused CPU away, so its change says nothing.
+ *
+ * @returns {{value: number, source: 'bot'|'bucket'|'sampled'}|null}
+ */
+export function trueCpu(rows) {
+  const list = rows || [];
+  const withAvg = list.filter((r) => Number.isFinite(r.metrics?.cpuAvg));
+  if (withAvg.length && withAvg.length >= list.length / 2) {
+    return { value: withAvg.reduce((s, r) => s + r.metrics.cpuAvg, 0) / withAvg.length, source: 'bot' };
+  }
+  const pts = list.filter((r) => Number(r.tick) > 0 && Number.isFinite(Number(r.bucket_last)));
+  let ticks = 0;
+  let used = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    const dt = Number(b.tick) - Number(a.tick);
+    if (dt <= 0) continue;
+    if (a.bucket_last >= BUCKET_CAP - 50 && b.bucket_last >= BUCKET_CAP - 50) continue;
+    const limit = Number(b.cpu_limit) || 20;
+    const px = Number.isFinite(Number(a.pixels)) && Number.isFinite(Number(b.pixels)) ? Math.max(0, b.pixels - a.pixels) : 0;
+    used += dt * limit - (b.bucket_last - a.bucket_last) - px * PIXEL_COST;
+    ticks += dt;
+  }
+  if (ticks >= 100) return { value: used / ticks, source: 'bucket' };
+  if (!list.length) return null;
+  return { value: list.reduce((s, r) => s + (Number(r.cpu_used) || 0), 0) / list.length, source: 'sampled' };
+}
+
+/**
+ * Credits spent per day over the range, and days until the buying floor.
+ * @returns {{perDay: number, daysToFloor: number|null}|null}
+ */
+export function creditBurn(rows) {
+  const pts = (rows || []).filter((r) => Number.isFinite(Number(r.credits)) && Number(r.credits) > 0);
+  if (pts.length < 2) return null;
+  const a = pts[0];
+  const b = pts[pts.length - 1];
+  const days = (Number(b.ts) - Number(a.ts)) / 86_400_000;
+  if (days < 1 / 24) return null;
+  const perDay = (Number(b.credits) - Number(a.credits)) / days;
+  const above = Number(b.credits) - CREDIT_FLOOR;
+  return { perDay, daysToFloor: perDay < 0 && above > 0 ? above / -perDay : null };
+}
+
+// Progress per WORK per tick a GH2O boost adds (+80%); GH adds 0.5.
+const BOOST_GAIN = 0.8;
+// What an RCL8 controller takes per tick; used as a deficit room's ceiling.
+const RCL8_CAP = 15;
+
+function limitingMineral(chem) {
+  const m = /^no (\w+) under (\d+)/.exec(chem?.buyStatus || '');
+  return m ? { resource: m[1], price: Number(m[2]) } : null;
+}
+
+/**
+ * What holds the GCL rate back now, biggest first, each with a rough
+ * progress-per-tick at stake. Built from the live frame only.
+ *
+ * @returns {{key: string, title: string, detail: string, stake: number, tone: string}[]}
+ */
+export function limitingFactors(data) {
+  const out = [];
+  if (!data) return out;
+  const owned = (data.rooms || []).filter((r) => r.owned);
+  const chem = data.global?.chem || null;
+
+  // Boosts: unboosted upgrader WORK, and why the chain is not covering it.
+  const work = owned.reduce((n, r) => n + (r.upgradeWork || 0), 0);
+  const boosted = owned.reduce((n, r) => n + (r.boostedWork || 0), 0);
+  if (work > 0) {
+    const share = boosted / work;
+    let why = '';
+    if (chem) {
+      const lim = limitingMineral(chem);
+      const stock = chem.stock || {};
+      if (!chem.step) {
+        why = chem.labs?.blocker ? `chain idle: ${chem.labs.blocker}` : 'chain idle';
+        if (lim) why += ` · no ${lim.resource} for sale under ${lim.price} (${Math.round(stock[lim.resource] || 0)} left)`;
+      } else {
+        why = `hub making ${chem.step}`;
+      }
+      if (chem.roomsShort > 0 && !chem.shipping) why += ` · ${chem.roomsShort} room${chem.roomsShort === 1 ? '' : 's'} waiting for a shipment`;
+      const b = (stock.GH2O || 0) + (stock.GH || 0);
+      why += ` · ${Math.round(b).toLocaleString('en')} GH2O+GH in stock`;
+    }
+    out.push({
+      key: 'boosts',
+      title: `Boosts: ${boosted} of ${work} upgrader WORK boosted (${Math.round(share * 100)}%)`,
+      detail: why,
+      stake: (work - boosted) * BOOST_GAIN,
+      tone: share < 0.25 ? 'rose' : share < 0.5 ? 'amber' : 'emerald',
+    });
+  }
+
+  // Energy: rooms whose policy holds their upgrader below what it could take.
+  const short = owned.filter((r) => r.policy === 'deficit' || r.policy === 'bootstrap');
+  if (owned.length) {
+    const stake = short.reduce((n, r) => n + Math.max(0, RCL8_CAP - (r.upgradePerTick || 0)), 0);
+    const total = data.global?.energy?.total;
+    const flow = total ? ` · stores ${total.banked >= 0 ? '+' : ''}${(total.banked || 0).toFixed(0)}/tick, spawning ${(total.spawn || 0).toFixed(0)} of ${(total.in || 0).toFixed(0)} in` : '';
+    out.push({
+      key: 'energy',
+      title: short.length ? `Energy: ${short.length} room${short.length === 1 ? '' : 's'} short (${short.map((r) => r.name).join(', ')})` : 'Energy: every room has a buffer',
+      detail: `small upgraders while the buffer is under 20K${flow}`,
+      stake,
+      tone: short.length >= 5 ? 'rose' : short.length >= 2 ? 'amber' : 'emerald',
+    });
+  }
+
+  // CPU: the gates that decide whether remote mining may grow.
+  const avg = data.cpu?.avg;
+  const gates = data.cpu?.gates;
+  if (Number.isFinite(avg) && gates?.remoteAdd) {
+    const remote = Object.values(data.global?.remote || {});
+    const active = remote.filter((o) => o.active).length;
+    const blocked = avg >= gates.remoteAdd;
+    out.push({
+      key: 'cpu',
+      title: blocked ? `CPU: ${avg.toFixed(1)} — no new remote mining (starts under ${gates.remoteAdd})` : `CPU: ${avg.toFixed(1)} — room for remote mining (under ${gates.remoteAdd})`,
+      detail: `${active} remote operation${active === 1 ? '' : 's'} running · pixels only under ${gates.pixels}`,
+      // A remote source is ~10 energy a tick at home.
+      stake: blocked ? 10 : 0,
+      tone: avg >= (data.cpu?.limit || 20) ? 'rose' : blocked ? 'amber' : 'emerald',
+    });
+  }
+
+  return out.sort((a, b) => b.stake - a.stake);
+}
+
+/** Alerts for the chain, remote mining and credits (see limitingFactors). */
+export function economyAlerts({ data, history }) {
+  const alerts = [];
+  if (!data) return alerts;
+  const chem = data.global?.chem;
+  if (chem) {
+    const idleFor = !chem.step && chem.stepSince && data.tick ? data.tick - chem.stepSince : 0;
+    if (idleFor > 300) {
+      const lim = limitingMineral(chem);
+      alerts.push({
+        level: 'warning',
+        title: `Boost chain idle for ${idleFor.toLocaleString('en')} ticks`,
+        detail: [chem.labs?.blocker, lim ? `no ${lim.resource} for sale under ${lim.price}` : null].filter(Boolean).join(' · '),
+        room: chem.hub,
+      });
+    }
+    if (chem.roomsShort > 0 && !chem.shipping && !chem.step) {
+      const h = chem.hubStock || {};
+      alerts.push({
+        level: 'warning',
+        title: `${chem.roomsShort} boost room${chem.roomsShort === 1 ? '' : 's'} waiting, nothing to ship`,
+        detail: `hub holds GH2O ${Math.round(h.GH2O || 0)}, GH ${Math.round(h.GH || 0)} (ships from 300)`,
+        room: chem.hub,
+      });
+    }
+  }
+  for (const [name, o] of Object.entries(data.global?.remote || {})) {
+    if (o.active && o.judged && o.epc !== null && o.epc < 30) {
+      alerts.push({ level: 'warning', title: `Remote ${name} returns ${o.epc} energy/CPU`, detail: `under 30: it will be paused (home ${o.home})`, room: name });
+    } else if (!o.active && o.pausedFor > 0) {
+      alerts.push({ level: 'info', title: `Remote ${name} paused`, detail: `${o.pausedFor.toLocaleString('en')} ticks left · ${o.strikes} failed window${o.strikes === 1 ? '' : 's'} in a row`, room: name });
+    }
+  }
+  const burn = creditBurn(history);
+  if (burn && burn.daysToFloor !== null && burn.daysToFloor < 7) {
+    alerts.push({
+      level: 'warning',
+      title: `Credits reach the buying floor in ~${burn.daysToFloor.toFixed(1)} days`,
+      detail: `${Math.round(burn.perDay / 1e5) / 10}M a day over the range; below 20M the bot stops buying minerals and energy`,
+    });
+  }
+  return alerts;
 }

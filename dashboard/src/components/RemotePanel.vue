@@ -3,8 +3,10 @@
     <template #info>
       Energy brought home from unowned neighbouring rooms, per operation. Each one is judged on
       <b>net energy per CPU</b> (delivered minus what its creeps cost to spawn, over the CPU its creeps used)
-      after a setup window, and paused below {{ MIN_EPC }}. A home miner returns about 90.
-      Remote creeps only spawn while average CPU stays under the pixel line.
+      after a setup window, and paused below {{ MIN_EPC }}. A home miner returns about 90. Each failed window in a
+      row doubles the pause (30K, 60K, 120K, 240K ticks). New operations start only while the bot's CPU average is
+      under {{ gates.remoteAdd || 17.5 }}, and remote creeps spawn under {{ gates.remoteSpawn || 18 }} (the CPU target
+      since 2026-12-14).
     </template>
     <div class="overflow-x-auto">
       <table class="w-full text-sm">
@@ -27,6 +29,9 @@
             </td>
             <td class="py-2 pr-3">
               <span class="rounded-full px-2 py-0.5 text-[11px] font-bold" :class="STATE[r.state]">{{ r.state }}</span>
+              <span v-if="r.state === 'paused' && r.pausedFor" class="ml-1.5 text-xs text-slate-500">
+                {{ r.pausedFor.toLocaleString('en') }} ticks left<span v-if="r.strikes"> · {{ r.strikes }} failed in a row</span>
+              </span>
             </td>
             <td class="py-2 pr-3 text-right tabular-nums">{{ r.rate.toFixed(1) }}</td>
             <td class="py-2 pr-3 text-right tabular-nums">{{ r.cpuRate.toFixed(2) }}</td>
@@ -46,7 +51,11 @@ import { computed } from 'vue';
 import { faRoute } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 
-const props = defineProps({ remote: { type: Object, default: () => ({}) } });
+const props = defineProps({
+  remote: { type: Object, default: () => ({}) },
+  cpu: { type: Object, default: null },
+});
+const gates = computed(() => props.cpu?.gates || {});
 
 const MIN_EPC = 30;
 const STATE = {
@@ -66,6 +75,8 @@ const rows = computed(() => Object.entries(props.remote || {}).map(([name, o]) =
     epc: o.epc,
     trip: o.trip,
     reserved: o.reserved,
+    pausedFor: o.pausedFor || 0,
+    strikes: o.strikes || 0,
   };
 }));
 
@@ -73,6 +84,11 @@ const subtitle = computed(() => {
   const running = rows.value.filter((r) => r.state !== 'paused');
   const e = running.reduce((s, r) => s + r.rate, 0);
   const c = running.reduce((s, r) => s + r.cpuRate, 0);
-  return `${running.length} active · ${e.toFixed(1)} energy/tick for ${c.toFixed(2)} CPU`;
+  const avg = props.cpu?.avg;
+  const gate = gates.value.remoteAdd;
+  const cpu = Number.isFinite(avg) && gate
+    ? (avg < gate ? ` · CPU ${avg.toFixed(1)}: room for a new operation` : ` · CPU ${avg.toFixed(1)}: none can start (under ${gate})`)
+    : '';
+  return `${running.length} active · ${e.toFixed(1)} energy/tick for ${c.toFixed(2)} CPU${cpu}`;
 });
 </script>

@@ -64,6 +64,7 @@ Browser ──► /api/stats   ──► Screeps API (memory segment 0)
 | `SCREEPS_API_BASE_URL` | yes | `https://screeps.com`, or a private server URL |
 | `SCREEPS_SHARD` | no | shard name, default `shard0` |
 | `BLOB_READ_WRITE_TOKEN` | Vercel only | stores the SQLite history in Vercel Blob; leave unset locally |
+| `STATS_POLL_MS` | no | local server only: records a history snapshot this often even with no dashboard open, default `120000` (2 min); `0` turns it off |
 
 ```bash
 cp .env.example .env   # then fill in your values; never commit .env

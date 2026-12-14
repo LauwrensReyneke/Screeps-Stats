@@ -111,6 +111,9 @@ function applySchema(db) {
   ensureColumn(db, 'room_snapshots', 'policy TEXT');
   ensureColumn(db, 'room_snapshots', 'gcl_focus INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'room_snapshots', 'upgrade_per_tick REAL NOT NULL DEFAULT 0');
+
+  // v3: colony metrics over time (boosts, chemistry, deficit, energy, remote).
+  ensureColumn(db, 'snapshots', "metrics_json TEXT NOT NULL DEFAULT '{}'");
 }
 
 async function downloadBlob() {
@@ -161,6 +164,51 @@ function safeJson(value, fallback = {}) {
   }
 }
 
+/**
+ * Colony-wide numbers worth charting over time, from a normalized frame. Flat,
+ * numeric only (averaged per key when points are folded); a key the frame
+ * cannot supply is left out, not zeroed.
+ */
+export function metricsOf(s) {
+  const m = {};
+  const put = (k, v) => { if (v !== null && v !== undefined && Number.isFinite(Number(v))) m[k] = Number(v); };
+  const owned = (s.rooms || []).filter((r) => r.owned);
+  put('cpuAvg', s.cpu?.avg);
+  if (owned.some((r) => r.upgradeWork !== undefined)) {
+    put('upgradeWork', owned.reduce((n, r) => n + (Number(r.upgradeWork) || 0), 0));
+    put('boostedWork', owned.reduce((n, r) => n + (Number(r.boostedWork) || 0), 0));
+  }
+  if (owned.some((r) => r.policy)) {
+    put('deficitRooms', owned.filter((r) => r.policy === 'deficit' || r.policy === 'bootstrap').length);
+  }
+  const chem = s.global?.chem;
+  if (chem) {
+    const st = chem.stock || {};
+    for (const [k, key] of [['GH', 'gh'], ['GH2O', 'gh2o'], ['OH', 'oh'], ['L', 'l'], ['UL', 'ul'], ['ZK', 'zk'], ['G', 'g']]) put(key, st[k]);
+    put('chemIdle', chem.step ? 0 : 1);
+    put('roomsShort', chem.roomsShort);
+  }
+  const e = s.global?.energy?.total;
+  if (e) {
+    for (const k of ['in', 'upgrade', 'spawn', 'banked', 'bought', 'remote']) put(`energy_${k}`, e[k]);
+  }
+  const remote = s.global?.remote;
+  if (remote) {
+    let energy = 0, cpu = 0, active = 0;
+    for (const o of Object.values(remote)) {
+      if (!o.active) continue;
+      active++;
+      const w = Math.max(1, o.window || 0);
+      energy += (o.energy || 0) / w;
+      cpu += (o.cpu || 0) / w;
+    }
+    put('remoteOps', active);
+    put('remoteEnergy', energy);
+    put('remoteCpu', cpu);
+  }
+  return m;
+}
+
 export async function persistSnapshot(stats) {
   const db = await openDb();
 
@@ -179,14 +227,14 @@ export async function persistSnapshot(stats) {
       gcl_level, gcl_progress, gcl_progress_total,
       credits, pixels,
       cpu_per_creep, memory_bytes,
-      roles_cpu_json, phases_json
+      roles_cpu_json, phases_json, metrics_json
     ) VALUES (
       @ts, @tick, @cpu_used, @cpu_limit, @cpu_bucket,
       @total_creeps, @total_rooms, @owned_rooms,
       @gcl_level, @gcl_progress, @gcl_progress_total,
       @credits, @pixels,
       @cpu_per_creep, @memory_bytes,
-      @roles_cpu_json, @phases_json
+      @roles_cpu_json, @phases_json, @metrics_json
     )
   `);
 
@@ -233,6 +281,7 @@ export async function persistSnapshot(stats) {
       memory_bytes: s.memoryBytes ?? 0,
       roles_cpu_json: JSON.stringify(s.roles || {}),
       phases_json: JSON.stringify(Object.fromEntries((s.phases || []).map((p) => [p.name, p.duration]))),
+      metrics_json: JSON.stringify(metricsOf(s)),
     });
 
     for (const room of s.rooms || []) {
@@ -332,7 +381,9 @@ export async function queryHistory({ room, limit = 288, since } = {}) {
 // returns every room, instead of one request per room.
 
 const GLOBAL_AVG = ['cpu_used', 'cpu_limit', 'cpu_bucket', 'total_creeps', 'total_rooms', 'owned_rooms', 'cpu_per_creep', 'memory_bytes'];
-const GLOBAL_LAST = ['tick', 'gcl_level', 'gcl_progress', 'gcl_progress_total', 'credits', 'pixels'];
+// bucket_last: the bucket at the end of each point (cpu_bucket is averaged),
+// for CPU from bucket change.
+const GLOBAL_LAST = ['tick', 'gcl_level', 'gcl_progress', 'gcl_progress_total', 'credits', 'pixels', 'bucket_last'];
 const ROOM_AVG = ['energy', 'energy_cap', 'creeps', 'storage_energy', 'terminal_energy', 'hostiles', 'hostile_offence', 'room_cpu', 'tower_energy', 'upgrade_per_tick'];
 const ROOM_LAST = ['tick', 'rcl', 'owned', 'spawns', 'controller_progress', 'controller_progress_total', 'ticks_to_downgrade', 'safe_mode', 'tower_count', 'policy', 'gcl_focus'];
 
@@ -373,6 +424,25 @@ function averageMaps(maps) {
   return out;
 }
 
+// Metrics: each key averaged over the rows that have it (a key missing from a
+// row is unknown there, not zero).
+function averageByKey(maps) {
+  const sums = {};
+  const counts = {};
+  for (const m of maps) {
+    if (!m || typeof m !== 'object') continue;
+    for (const [k, v] of Object.entries(m)) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) continue;
+      sums[k] = (sums[k] || 0) + n;
+      counts[k] = (counts[k] || 0) + 1;
+    }
+  }
+  const out = {};
+  for (const k of Object.keys(sums)) out[k] = sums[k] / counts[k];
+  return out;
+}
+
 function fold(rows, bucketMs, avgCols, lastCols, mapCols) {
   const buckets = new Map();
   for (const r of rows) {
@@ -389,6 +459,10 @@ function fold(rows, bucketMs, avgCols, lastCols, mapCols) {
     for (const c of avgCols) point[c] = group.reduce((s, r) => s + (Number(r[c]) || 0), 0) / group.length;
     for (const c of lastCols) point[c] = lastRow[c];
     for (const [col, name] of mapCols) {
+      if (name === 'metrics') {
+        point[name] = averageByKey(group.map((r) => safeJson(r[col], {})));
+        continue;
+      }
       point[name] = name === 'roles' || name === 'distress'
         ? safeJson(lastRow[col], name === 'distress' ? [] : {})
         : averageMaps(group.map((r) => safeJson(r[col], {})));
@@ -405,7 +479,8 @@ function fold(rows, bucketMs, avgCols, lastCols, mapCols) {
 export async function queryRange({ since = 0, until = Date.now(), points = 240 } = {}) {
   const db = await openDb();
   const rows = db.prepare(`
-    SELECT ts, ${[...GLOBAL_AVG, ...GLOBAL_LAST].join(', ')}, roles_cpu_json, phases_json
+    SELECT ts, ${[...GLOBAL_AVG, ...GLOBAL_LAST.filter((c) => c !== 'bucket_last')].join(', ')},
+           cpu_bucket AS bucket_last, roles_cpu_json, phases_json, metrics_json
     FROM snapshots
     WHERE ts >= @since AND ts <= @until
     ORDER BY ts ASC
@@ -416,7 +491,8 @@ export async function queryRange({ since = 0, until = Date.now(), points = 240 }
   const bucketMs = bucketSizeFor(from, until, points);
   return {
     bucketMs,
-    rows: fold(rows, bucketMs, GLOBAL_AVG, GLOBAL_LAST, [['roles_cpu_json', 'roles_cpu'], ['phases_json', 'phases']]),
+    rows: fold(rows, bucketMs, GLOBAL_AVG, GLOBAL_LAST,
+      [['roles_cpu_json', 'roles_cpu'], ['phases_json', 'phases'], ['metrics_json', 'metrics']]),
   };
 }
 

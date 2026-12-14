@@ -40,9 +40,9 @@
           <KpiCard
             label="CPU" :icon="faMicrochip" :tone="cpuTone"
             :value="avgCpu.toFixed(1)" :unit="`/ ${cpuLimit}`"
-            :sub="`now ${Number(data.cpu.used).toFixed(1)}`"
+            :sub="cpuSub"
             :spark="history.map((r) => r.cpu_used)"
-            info="Average CPU per tick over the selected range, against your limit. Above 85% of the limit, pixel generation pauses."
+            info="Average CPU per tick over the selected range: the bot's own 100-tick average where recorded, otherwise from the bucket's change (a pixel adds 10,000 back). Pixels are generated below 17; the target is 18, the extra CPU going to remote mining."
           />
           <KpiCard
             label="Bucket" :icon="faBucket" :tone="bucketTone"
@@ -82,6 +82,8 @@
           />
         </section>
 
+        <LimitingPanel class="rise" style="animation-delay: 50ms" :data="data ? { ...data, rooms } : null" />
+
         <AlertsPanel class="rise" style="animation-delay: 60ms" :alerts="alerts" @open-room="openRoom" />
 
         <!-- Keyed by range: a range switch remounts the time-series charts. Updated
@@ -91,11 +93,13 @@
              Refreshes still update in place. -->
         <GclPanel :key="`gcl-${loadedRange}`" class="rise" style="animation-delay: 120ms" :history="history" :roomSeries="roomSeries" :rooms="rooms" :boostStatus="data.global?.market?.boostBuyStatus || null" :chem="data.global?.chem || null" :gclExport="data.global?.gclExport || []" />
 
-        <ChemPanel class="rise" style="animation-delay: 128ms" :chem="data.global?.chem || null" :rooms="rooms" :tickMs="tickMs" :tick="data.tick || 0" />
+        <ChemPanel :key="`chem-${loadedRange}`" class="rise" style="animation-delay: 128ms" :chem="data.global?.chem || null" :rooms="rooms" :tickMs="tickMs" :tick="data.tick || 0" :history="history" />
 
         <EnergyPanel class="rise" style="animation-delay: 135ms" :energy="data.global?.energy || null" />
 
-        <RemotePanel class="rise" style="animation-delay: 150ms" :remote="data.global?.remote || {}" />
+        <RemotePanel class="rise" style="animation-delay: 150ms" :remote="data.global?.remote || {}" :cpu="data.cpu || null" />
+
+        <PolicyTimeline :key="`policy-${loadedRange}`" class="rise" style="animation-delay: 165ms" :roomSeries="roomSeries" :ownedRooms="ownedRooms.map((r) => r.name)" />
 
         <section :key="`charts-${loadedRange}`" class="rise grid items-start gap-5 xl:grid-cols-2" style="animation-delay: 180ms">
           <CpuPanel :history="history" :data="data" />
@@ -131,8 +135,10 @@ import GclPanel from './components/GclPanel.vue';
 import RemotePanel from './components/RemotePanel.vue';
 import EnergyPanel from './components/EnergyPanel.vue';
 import ChemPanel from './components/ChemPanel.vue';
+import LimitingPanel from './components/LimitingPanel.vue';
+import PolicyTimeline from './components/PolicyTimeline.vue';
 import { fmtInt, fmtCompact, fmtDuration, fmtBytes, fmtSigned } from './lib/format.js';
-import { buildAlerts, currentEta, msPerTick } from './lib/derive.js';
+import { buildAlerts, currentEta, msPerTick, trueCpu, creditBurn } from './lib/derive.js';
 import { usePref } from './lib/prefs.js';
 
 const RANGES = [
@@ -249,11 +255,19 @@ const updatedAgo = computed(() => {
 const rangeLabel = computed(() => (range.value === 'all' ? 'all history' : `the last ${range.value}`));
 
 const cpuLimit = computed(() => Number(data.value?.cpu?.limit) || 20);
-const avgCpu = computed(() => {
-  const h = history.value;
-  return h.length ? h.reduce((s, r) => s + (Number(r.cpu_used) || 0), 0) / h.length : Number(data.value?.cpu?.used) || 0;
+const cpuMeasure = computed(() => trueCpu(history.value));
+const avgCpu = computed(() => (cpuMeasure.value ? cpuMeasure.value.value : Number(data.value?.cpu?.used) || 0));
+// Target: where remote creeps stop spawning (18 since 2026-12-14).
+const cpuTarget = computed(() => Number(data.value?.cpu?.gates?.remoteSpawn) || cpuLimit.value * 0.9);
+const cpuTone = computed(() => (avgCpu.value > cpuLimit.value ? 'rose' : avgCpu.value > cpuTarget.value ? 'amber' : 'emerald'));
+const cpuSub = computed(() => {
+  const parts = [];
+  const botAvg = data.value?.cpu?.avg;
+  if (Number.isFinite(botAvg)) parts.push(`bot avg ${botAvg.toFixed(1)}`);
+  parts.push(`now ${Number(data.value?.cpu?.used || 0).toFixed(1)}`);
+  parts.push(`target ${cpuTarget.value}`);
+  return parts.join(' · ');
 });
-const cpuTone = computed(() => (avgCpu.value > cpuLimit.value ? 'rose' : avgCpu.value > cpuLimit.value * 0.85 ? 'amber' : 'emerald'));
 const bucketTone = computed(() => ((data.value?.cpu?.bucket ?? 10000) < 1000 && avgCpu.value > cpuLimit.value ? 'rose' : 'sky'));
 
 const pixelsSub = computed(() => {
@@ -288,6 +302,11 @@ const creditsDelta = computed(() => {
 
 const marketSub = computed(() => {
   const m = data.value?.global?.market;
+  const burn = creditBurn(history.value);
+  if (burn && burn.perDay < 0) {
+    const perDay = `${fmtCompact(-burn.perDay)}/day spent`;
+    return burn.daysToFloor !== null ? `${perDay} · 20M floor in ${burn.daysToFloor.toFixed(1)}d` : perDay;
+  }
   if (!m) return '';
   const parts = [];
   if (m.energySpent) parts.push(`${fmtCompact(m.energySpent)} on energy`);

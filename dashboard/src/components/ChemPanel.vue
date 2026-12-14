@@ -94,6 +94,20 @@
       <span class="ml-2">{{ cap(chem.buyStatus) }}</span>
     </p>
 
+    <!-- Over time: boosts against the GCL rate, and stock -->
+    <div v-if="hasMetrics" class="mt-5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Over time</div>
+        <TabSwitch v-model="tab" :tabs="TABS" />
+      </div>
+      <ApexChart v-if="tab === 'boosts'" key="boosts" type="line" height="240" :options="boostOptions" :series="boostSeries" />
+      <ApexChart v-else key="stock" type="line" height="240" :options="stockOptions" :series="stockSeries" />
+      <p class="mt-1 text-[11px] text-slate-400">
+        Boosted share of upgrader WORK against GCL progress per hour; shaded where the chain stood idle.
+        Recorded from 2026-12-14.
+      </p>
+    </div>
+
     <!-- Where the boost goes -->
     <div v-if="boostRooms.length" class="mt-5">
       <div class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Boost rooms</div>
@@ -109,17 +123,77 @@
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import ApexChart from 'vue3-apexcharts';
 import { faFlask, faChevronRight, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
+import TabSwitch from './TabSwitch.vue';
 import { fmtInt, fmtCompact, fmtDuration } from '../lib/format.js';
+import { base, PALETTE, stableOptions } from '../lib/apex.js';
+import { etaTrend } from '../lib/derive.js';
 
 const props = defineProps({
   chem: { type: Object, default: null },
   rooms: { type: Array, default: () => [] },
   tickMs: { type: Number, default: null },
   tick: { type: Number, default: 0 },
+  history: { type: Array, default: () => [] },
 });
+
+// ── over time (history metrics, recorded from 2026-12-14) ────────────────────
+const TABS = [{ key: 'boosts', label: 'Boosts vs GCL' }, { key: 'stock', label: 'Stock' }];
+const tab = ref('boosts');
+const withMetrics = computed(() => props.history.filter((r) => r.metrics && Object.keys(r.metrics).length));
+const hasMetrics = computed(() => withMetrics.value.filter((r) => r.metrics.upgradeWork > 0).length >= 3);
+
+const boostSeries = computed(() => {
+  const share = withMetrics.value
+    .filter((r) => r.metrics.upgradeWork > 0)
+    .map((r) => [r.ts, Math.round((r.metrics.boostedWork / r.metrics.upgradeWork) * 100)]);
+  const gcl = etaTrend(props.history, { progress: 'gcl_progress', total: 'gcl_progress_total', level: 'gcl_level' }).perHour;
+  return [
+    { name: 'Boosted WORK %', type: 'area', data: share },
+    { name: 'GCL progress/hour', type: 'line', data: gcl },
+  ];
+});
+// Shade the stretches where the chain stood idle (chemIdle averaged over a
+// point: more than half the point idle).
+const idleBands = computed(() => {
+  const bands = [];
+  let start = null;
+  const pts = withMetrics.value;
+  pts.forEach((r, i) => {
+    const idle = (r.metrics.chemIdle || 0) > 0.5;
+    if (idle && start === null) start = r.ts;
+    if ((!idle || i === pts.length - 1) && start !== null) {
+      bands.push({ x: start, x2: r.ts, fillColor: PALETTE.amber, opacity: 0.08, borderColor: 'transparent' });
+      start = null;
+    }
+  });
+  return bands;
+});
+const boostOptions = stableOptions(() => base({
+  colors: [PALETTE.indigo, PALETTE.violet],
+  stroke: { width: [1.5, 2] },
+  fill: { type: ['gradient', 'solid'], gradient: { opacityFrom: 0.25, opacityTo: 0.02 } },
+  yaxis: [
+    { min: 0, max: 100, labels: { formatter: (v) => `${Math.round(v)}%` }, title: { text: 'boosted', style: { fontWeight: 600 } } },
+    { opposite: true, labels: { formatter: (v) => fmtCompact(v) }, title: { text: 'GCL/hour', style: { fontWeight: 600 } } },
+  ],
+  annotations: { xaxis: idleBands.value },
+  tooltip: { shared: true },
+}));
+
+const STOCK_KEYS = [['gh2o', 'GH2O', PALETTE.indigo], ['gh', 'GH', PALETTE.sky], ['oh', 'OH', PALETTE.teal], ['l', 'L', PALETTE.amber]];
+const stockSeries = computed(() => STOCK_KEYS.map(([k, name]) => ({
+  name,
+  data: withMetrics.value.filter((r) => Number.isFinite(r.metrics[k])).map((r) => [r.ts, Math.round(r.metrics[k])]),
+})));
+const stockOptions = stableOptions(() => base({
+  colors: STOCK_KEYS.map((k) => k[2]),
+  yaxis: { labels: { formatter: (v) => fmtCompact(v) } },
+  tooltip: { shared: true, y: { formatter: (v) => fmtInt(v) } },
+}));
 
 const stock = computed(() => (props.chem && props.chem.stock) || {});
 // GH2O is the product; GH counts too (shipped when there is no OH for it).

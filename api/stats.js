@@ -78,7 +78,17 @@ function normalizeStats(raw, fallbackShard) {
     limit:  num(rawCpu.limit, 0),
     bucket: num(rawCpu.bucket, 0),
     start:  num(rawCpu.start ?? rawCpu.used, 0),
+    // The bot's 100-tick average: what its CPU gates read.
+    avg:    rawCpu.avg === null || rawCpu.avg === undefined ? null : num(rawCpu.avg, 0),
   };
+  // The gates themselves: pixels below `pixels`, remote operations start below
+  // `remoteAdd` and spawn below `remoteSpawn` (bot main.js).
+  if (rawCpu.gates && typeof rawCpu.gates === 'object') {
+    cpu.gates = {};
+    for (const k of ['pixels', 'remoteAdd', 'remoteSpawn']) {
+      if (rawCpu.gates[k] !== undefined) cpu.gates[k] = num(rawCpu.gates[k], 0);
+    }
+  }
 
   const rawPhases = stats.phases || safeRaw.phases || {};
   const phases = Array.isArray(rawPhases)
@@ -156,6 +166,10 @@ function normalizeStats(raw, fallbackShard) {
       limit: typeof c.limit === 'string' ? c.limit : null,
       labs,
       buyStatus: typeof c.buyStatus === 'string' ? c.buyStatus : null,
+      hubStock: c.hubStock && typeof c.hubStock === 'object'
+        ? Object.fromEntries(Object.entries(c.hubStock).map(([k, v]) => [k, num(v, 0)])) : null,
+      shipping: typeof c.shipping === 'string' ? c.shipping : null,
+      roomsShort: optNum(c.roomsShort),
       satellites: Array.isArray(c.satellites) ? c.satellites
         .filter((x) => x && typeof x.room === 'string')
         .map((x) => ({ room: x.room, step: typeof x.step === 'string' ? x.step : null, since: optNum(x.since) })) : [],
@@ -185,6 +199,8 @@ function normalizeStats(raw, fallbackShard) {
         window: num(o.window, 0),
         trip: num(o.trip, 0),
         reserved: !!o.reserved,
+        pausedFor: num(o.pausedFor, 0),
+        strikes: num(o.strikes, 0),
       };
     }
   }

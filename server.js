@@ -6,12 +6,52 @@
 //   GET /api/health
 //   GET /api/stats
 //   GET /api/history
+//
+// History recorder: the stats handler only persists a snapshot when something
+// asks for /api/stats, so with no dashboard open the history had gaps of hours
+// to days (2026-12-11 17:20 to 12-13 11:26). This server asks for it itself
+// every STATS_POLL_MS (default 2 minutes; 0 turns it off). Local only: Vercel
+// has no long-running process.
 
 import 'dotenv/config';
 import express from 'express';
 
 const app = express();
 const PORT = process.env.PORT || 8080;
+const STATS_POLL_MS = process.env.STATS_POLL_MS === undefined ? 120_000 : Number(process.env.STATS_POLL_MS);
+
+// A response that goes nowhere: the handler persists the snapshot itself.
+function silentRes(onDone) {
+  const res = {
+    statusCode: 200,
+    setHeader() { return res; },
+    status(code) { res.statusCode = code; return res; },
+    json(body) { onDone(res.statusCode, body); return res; },
+    end() { onDone(res.statusCode, null); return res; },
+  };
+  return res;
+}
+
+function startRecorder(stats) {
+  if (!(STATS_POLL_MS > 0)) return;
+  let running = false;
+  const poll = async () => {
+    if (running) return;
+    running = true;
+    try {
+      await stats({ method: 'GET', query: {}, headers: {} }, silentRes((code, body) => {
+        if (code >= 400) console.warn(`[recorder] /api/stats ${code}: ${body?.error || ''}`);
+      }));
+    } catch (err) {
+      console.warn('[recorder] poll failed:', err.message);
+    } finally {
+      running = false;
+    }
+  };
+  setInterval(poll, STATS_POLL_MS);
+  poll();
+  console.log(`  ⏺   Recording history every ${Math.round(STATS_POLL_MS / 1000)}s (STATS_POLL_MS)`);
+}
 
 // ── Lazy-import each handler (ESM dynamic import) ────────────────────────────
 
@@ -62,6 +102,7 @@ loadHandlers().then(({ health, stats, history }) => {
     if (!process.env.BLOB_READ_WRITE_TOKEN) {
       console.info('  ℹ  BLOB_READ_WRITE_TOKEN not set — using local SQLite history at data/screeps-history.db');
     }
+    startRecorder(stats);
   });
 }).catch((err) => {
   console.error('Failed to load API handlers:', err);

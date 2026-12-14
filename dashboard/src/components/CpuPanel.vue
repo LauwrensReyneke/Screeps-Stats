@@ -1,9 +1,11 @@
 <template>
   <Panel title="CPU" :icon="faMicrochip" :subtitle="subtitle">
     <template #info>
-      Usage against the limit, the bucket, and where the CPU goes. The bucket
-      cycles from 0 to 10,000 when pixels are being generated: that is expected
-      while average CPU stays under 85% of the limit.
+      Usage against the limit, the bucket, and where the CPU goes. <b>CPU used</b> is a sampled tick;
+      <b>bot average</b> is the 100-tick average the bot's own gates read, the better measure. Pixels are only
+      generated below the pixel gate (17), and the bucket then cycles 0 → 10,000. The shaded band up to the
+      target (18) is CPU spent on remote mining on purpose: new operations start below the dashed line (17.5),
+      their creeps spawn below the target.
     </template>
     <template #actions>
       <TabSwitch v-model="tab" :tabs="TABS" />
@@ -78,6 +80,7 @@ import TabSwitch from './TabSwitch.vue';
 import EmptyChart from './EmptyChart.vue';
 import { base, PALETTE, SERIES_COLORS, stableOptions } from '../lib/apex.js';
 import { usePref } from '../lib/prefs.js';
+import { trueCpu } from '../lib/derive.js';
 
 const props = defineProps({
   history: { type: Array, default: () => [] },
@@ -96,8 +99,14 @@ const avgCpu = computed(() => {
   const h = props.history;
   return h.length ? h.reduce((s, r) => s + (Number(r.cpu_used) || 0), 0) / h.length : 0;
 });
-const subtitle = computed(() =>
-  props.history.length ? `Averaging ${avgCpu.value.toFixed(2)} of ${limit.value} over the range` : 'Usage, bucket and breakdown');
+const trueAvg = computed(() => trueCpu(props.history));
+const subtitle = computed(() => {
+  if (!props.history.length) return 'Usage, bucket and breakdown';
+  const t = trueAvg.value;
+  const how = t?.source === 'bot' ? "the bot's 100-tick average" : t?.source === 'bucket' ? 'from the bucket' : 'sampled ticks';
+  return `Averaging ${(t ? t.value : avgCpu.value).toFixed(2)} of ${limit.value} over the range (${how})`;
+});
+const gates = computed(() => props.data?.cpu?.gates || {});
 
 // Round axis: multiples of 5, with headroom above the limit and the peak.
 const cpuAxisMax = computed(() => {
@@ -109,11 +118,12 @@ const cpuAxisMax = computed(() => {
 const usageSeries = computed(() => [
   { name: 'CPU used', type: 'line', data: props.history.map((r) => [r.ts, +Number(r.cpu_used).toFixed(2)]) },
   { name: 'Bucket', type: 'area', data: props.history.map((r) => [r.ts, Math.round(r.cpu_bucket)]) },
+  { name: 'Bot average', type: 'line', data: props.history.filter((r) => Number.isFinite(r.metrics?.cpuAvg)).map((r) => [r.ts, +r.metrics.cpuAvg.toFixed(2)]) },
 ]);
 const usageOptions = stableOptions(() => base({
-  colors: [PALETTE.indigo, PALETTE.sky],
-  stroke: { width: [2.5, 1.5] },
-  fill: { type: ['solid', 'gradient'], gradient: { opacityFrom: 0.25, opacityTo: 0.02 } },
+  colors: [PALETTE.indigo, PALETTE.sky, PALETTE.emerald],
+  stroke: { width: [1.5, 1.5, 2.5] },
+  fill: { type: ['solid', 'gradient', 'solid'], gradient: { opacityFrom: 0.25, opacityTo: 0.02 } },
   yaxis: [
     { min: 0, max: cpuAxisMax.value, tickAmount: cpuAxisMax.value / 5,
       title: { text: 'CPU', style: { fontWeight: 600 } }, labels: { formatter: (v) => v.toFixed(0) } },
@@ -124,8 +134,11 @@ const usageOptions = stableOptions(() => base({
     yaxis: [
       { y: limit.value, borderColor: PALETTE.rose, strokeDashArray: 4,
         label: { text: `limit ${limit.value}`, position: 'left', textAnchor: 'start', offsetX: 8, borderColor: 'transparent', style: { color: PALETTE.rose, background: 'transparent', fontWeight: 700 } } },
-      { y: limit.value * 0.85, borderColor: PALETTE.amber, strokeDashArray: 4,
-        label: { text: 'pixel gate', position: 'left', textAnchor: 'start', offsetX: 8, offsetY: 16, borderColor: 'transparent', style: { color: PALETTE.amber, background: 'transparent', fontWeight: 700 } } },
+      // Pixel gate to target: CPU spent on remote mining on purpose (2026-12-14).
+      { y: gates.value.pixels || limit.value * 0.85, y2: gates.value.remoteSpawn || limit.value * 0.9,
+        fillColor: PALETTE.amber, opacity: 0.12, borderColor: 'transparent',
+        label: { text: `pixels stop ${gates.value.pixels || limit.value * 0.85} · target ${gates.value.remoteSpawn || limit.value * 0.9}`, position: 'left', textAnchor: 'start', offsetX: 8, offsetY: 16, borderColor: 'transparent', style: { color: PALETTE.amber, background: 'transparent', fontWeight: 700 } } },
+      ...(gates.value.remoteAdd ? [{ y: gates.value.remoteAdd, borderColor: PALETTE.amber, strokeDashArray: 3, opacity: 0.6 }] : []),
     ],
   },
   tooltip: { shared: true, y: { formatter: (v, { seriesIndex }) => (seriesIndex === 0 ? v.toFixed(2) : Math.round(v).toLocaleString('en')) } },

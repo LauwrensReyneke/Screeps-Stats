@@ -137,6 +137,7 @@
         <!-- ── Systems: CPU and every room ───────────────────────────────── -->
         <template v-else>
           <CpuPanel :key="`cpu-${loadedRange}`" class="rise" style="animation-delay: 30ms" :history="history" :data="data" />
+          <MemoryPanel class="rise" style="animation-delay: 50ms" :memory="data.global?.memory || null" :overhead="data.cpu?.overhead ?? null" :tick="data.tick || 0" />
           <RoomsTable class="rise" style="animation-delay: 60ms" :rooms="rooms" :roomSeries="roomSeries" @open="openRoom" />
         </template>
 
@@ -172,6 +173,7 @@ import PolicyTimeline from './components/PolicyTimeline.vue';
 import OverviewHero from './components/OverviewHero.vue';
 import RoomBuffers from './components/RoomBuffers.vue';
 import GaugeChart from './components/GaugeChart.vue';
+import MemoryPanel from './components/MemoryPanel.vue';
 import { isDark } from './lib/theme.js';
 import { fmtInt, fmtCompact, fmtDuration, fmtBytes, fmtSigned } from './lib/format.js';
 import { buildAlerts, currentEta, msPerTick, trueCpu, creditBurn, CREDIT_FLOOR } from './lib/derive.js';

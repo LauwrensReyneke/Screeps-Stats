@@ -209,6 +209,21 @@ function normalizeStats(raw, fallbackShard) {
     }
   }
 
+  // Memory by key, measured every 1,000 ticks (bot lib.report memoryBreakdown).
+  if (rawGlobal.memory && typeof rawGlobal.memory === 'object' && Array.isArray(rawGlobal.memory.keys)) {
+    const m = rawGlobal.memory;
+    global.memory = {
+      t: num(m.t, 0),
+      total: num(m.total, 0),
+      keys: m.keys.filter((k) => k && typeof k.key === 'string').map((k) => ({
+        key: k.key,
+        bytes: num(k.bytes, 0),
+        entries: num(k.entries, 0),
+        top: Array.isArray(k.top) ? k.top.filter((t) => t && typeof t.key === 'string').map((t) => ({ key: t.key, bytes: num(t.bytes, 0) })) : [],
+      })),
+    };
+  }
+
   // Energy ledger (bot lib.ledger): per-tick flows, { total: {field: n}, rooms: { room: {field: n} } }.
   if (rawGlobal.energy && typeof rawGlobal.energy === 'object') {
     const flows = (o) => {

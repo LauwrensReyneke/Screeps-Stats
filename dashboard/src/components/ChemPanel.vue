@@ -237,7 +237,8 @@ const subtitle = computed(() => {
   const since = c.stepSince && props.tick ? ` for ${ticksToText(props.tick - c.stepSince)}` : '';
   const doing = c.step ? `making ${c.step}${since}` : 'idle';
   const rate = c.rate !== null && c.rate !== undefined ? ` · ${c.rate.toFixed(1)} units/tick` : '';
-  return `${c.hub} · ${doing}${rate}`;
+  const mode = c.finishing === true ? ' · finishing GH2O (L scarce)' : c.finishing === false ? ' · shipping GH (lab time scarce)' : '';
+  return `${c.hub} · ${doing}${rate}${mode}`;
 });
 
 const tiles = computed(() => {

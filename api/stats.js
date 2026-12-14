@@ -171,6 +171,8 @@ function normalizeStats(raw, fallbackShard) {
       hubStock: c.hubStock && typeof c.hubStock === 'object'
         ? Object.fromEntries(Object.entries(c.hubStock).map(([k, v]) => [k, num(v, 0)])) : null,
       shipping: typeof c.shipping === 'string' ? c.shipping : null,
+      // GH finished as GH2O (L scarce) or shipped as GH (lab time scarce), bot CHEM-20.
+      finishing: typeof c.finishing === 'boolean' ? c.finishing : null,
       roomsShort: optNum(c.roomsShort),
       satellites: Array.isArray(c.satellites) ? c.satellites
         .filter((x) => x && typeof x.room === 'string')

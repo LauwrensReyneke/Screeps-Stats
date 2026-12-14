@@ -87,7 +87,8 @@ function normalizeStats(raw, fallbackShard) {
   // `remoteAdd` and spawn below `remoteSpawn` (bot main.js).
   if (rawCpu.gates && typeof rawCpu.gates === 'object') {
     cpu.gates = {};
-    for (const k of ['pixels', 'remoteAdd', 'remoteSpawn']) {
+    // ...Now: the lines in force, raised by 1 while the bucket is full (bot REM-06).
+    for (const k of ['pixels', 'remoteAdd', 'remoteSpawn', 'remoteAddNow', 'remoteSpawnNow']) {
       if (rawCpu.gates[k] !== undefined) cpu.gates[k] = num(rawCpu.gates[k], 0);
     }
   }

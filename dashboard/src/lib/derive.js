@@ -318,13 +318,15 @@ export function limitingFactors(data) {
   // CPU: the gates that decide whether remote mining may grow.
   const avg = data.cpu?.avg;
   const gates = data.cpu?.gates;
-  if (Number.isFinite(avg) && gates?.remoteAdd) {
+  const addLine = gates?.remoteAddNow ?? gates?.remoteAdd;
+  if (Number.isFinite(avg) && addLine) {
     const remote = Object.values(data.global?.remote || {});
     const active = remote.filter((o) => o.active).length;
-    const blocked = avg >= gates.remoteAdd;
+    const blocked = avg >= addLine;
+    const raised = gates.remoteAddNow && gates.remoteAddNow > gates.remoteAdd ? ' (raised: bucket full)' : '';
     out.push({
       key: 'cpu',
-      title: blocked ? `CPU: ${avg.toFixed(1)} — no new remote mining (starts under ${gates.remoteAdd})` : `CPU: ${avg.toFixed(1)} — room for remote mining (under ${gates.remoteAdd})`,
+      title: blocked ? `CPU: ${avg.toFixed(1)} — no new remote mining (starts under ${addLine}${raised})` : `CPU: ${avg.toFixed(1)} — room for remote mining (under ${addLine}${raised})`,
       detail: `${active} remote operation${active === 1 ? '' : 's'} running · pixels only under ${gates.pixels}`,
       // A remote source is ~10 energy a tick at home.
       stake: blocked ? 10 : 0,

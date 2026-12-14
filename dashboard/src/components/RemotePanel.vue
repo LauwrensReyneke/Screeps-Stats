@@ -6,7 +6,7 @@
       after a setup window, and paused below {{ MIN_EPC }}. A home miner returns about 90. Each failed window in a
       row doubles the pause (30K, 60K, 120K, 240K ticks). New operations start only while the bot's CPU average is
       under {{ gates.remoteAdd || 17.5 }}, and remote creeps spawn under {{ gates.remoteSpawn || 18 }} (the CPU target
-      since 2026-12-14).
+      since 2026-12-14); both rise by 1 while the bucket is full, when CPU under the limit would otherwise be thrown away.
     </template>
     <div class="overflow-x-auto">
       <table class="w-full text-sm">
@@ -85,7 +85,7 @@ const subtitle = computed(() => {
   const e = running.reduce((s, r) => s + r.rate, 0);
   const c = running.reduce((s, r) => s + r.cpuRate, 0);
   const avg = props.cpu?.avg;
-  const gate = gates.value.remoteAdd;
+  const gate = gates.value.remoteAddNow ?? gates.value.remoteAdd;
   const cpu = Number.isFinite(avg) && gate
     ? (avg < gate ? ` · CPU ${avg.toFixed(1)}: room for a new operation` : ` · CPU ${avg.toFixed(1)}: none can start (under ${gate})`)
     : '';

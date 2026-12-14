@@ -15,7 +15,12 @@
     <div :key="tab">
     <!-- Usage -->
     <template v-if="tab === 'usage'">
-      <ApexChart v-if="history.length > 1" type="line" height="290" :options="usageOptions" :series="usageSeries" />
+      <!-- CPU and the bucket are different measures: two charts on one time axis. -->
+      <template v-if="history.length > 1">
+        <ApexChart key="cpu" type="line" height="220" :options="usageOptions" :series="usageSeries" />
+        <p class="mt-1 text-xs font-bold text-slate-600">Bucket</p>
+        <ApexChart key="bucket" type="area" height="110" :options="bucketOptions" :series="bucketSeries" />
+      </template>
       <EmptyChart v-else :height="290" />
     </template>
 
@@ -114,21 +119,42 @@ const cpuAxisMax = computed(() => {
   return Math.ceil(peak / 5) * 5;
 });
 
+// A line chart need not start at zero: from 5 below the lowest point, so the
+// band that matters (the gates at 17-18, the limit at 20) gets the height.
+const cpuAxisMin = computed(() => {
+  const lows = props.history.map((r) => Number(r.cpu_used)).filter(Number.isFinite);
+  const low = lows.length ? Math.min(...lows) : 0;
+  return Math.max(0, Math.floor((low - 5) / 5) * 5);
+});
+
 // ── Usage ──────────────────────────────────────────────────────────────────
 const usageSeries = computed(() => [
-  { name: 'CPU used', type: 'line', data: props.history.map((r) => [r.ts, +Number(r.cpu_used).toFixed(2)]) },
-  { name: 'Bucket', type: 'area', data: props.history.map((r) => [r.ts, Math.round(r.cpu_bucket)]) },
-  { name: 'Bot average', type: 'line', data: props.history.filter((r) => Number.isFinite(r.metrics?.cpuAvg)).map((r) => [r.ts, +r.metrics.cpuAvg.toFixed(2)]) },
+  { name: 'CPU (sampled tick)', data: props.history.map((r) => [r.ts, +Number(r.cpu_used).toFixed(2)]) },
+  { name: 'Bot average', data: props.history.filter((r) => Number.isFinite(r.metrics?.cpuAvg)).map((r) => [r.ts, +r.metrics.cpuAvg.toFixed(2)]) },
 ]);
+const bucketSeries = computed(() => [{ name: 'Bucket', data: props.history.map((r) => [r.ts, Math.round(r.cpu_bucket)]) }]);
+const timeRange = computed(() => {
+  const ts = props.history.map((r) => r.ts);
+  return ts.length ? { min: Math.min(...ts), max: Math.max(...ts) } : {};
+});
+const bucketOptions = stableOptions(() => base({
+  chart: { group: 'cpu-time', id: 'cpu-bucket' },
+  colors: [PALETTE.sky],
+  stroke: { width: 2 },
+  fill: { type: 'gradient', gradient: { opacityFrom: 0.28, opacityTo: 0.03 } },
+  xaxis: { ...timeRange.value },
+  yaxis: { min: 0, max: 10000, tickAmount: 2, labels: { minWidth: 32, formatter: (v) => `${Math.round(v / 1000)}k` } },
+  legend: { show: false },
+  tooltip: { y: { formatter: (v) => Math.round(v).toLocaleString('en') } },
+}));
 const usageOptions = stableOptions(() => base({
-  colors: [PALETTE.indigo, PALETTE.sky, PALETTE.emerald],
-  stroke: { width: [1.5, 1.5, 2.5] },
-  fill: { type: ['solid', 'gradient', 'solid'], gradient: { opacityFrom: 0.25, opacityTo: 0.02 } },
+  chart: { group: 'cpu-time', id: 'cpu-usage' },
+  colors: [PALETTE.indigo, PALETTE.emerald],
+  stroke: { width: [1.5, 2.5] },
+  xaxis: { ...timeRange.value, labels: { show: false } },
   yaxis: [
-    { min: 0, max: cpuAxisMax.value, tickAmount: cpuAxisMax.value / 5,
-      title: { text: 'CPU', style: { fontWeight: 600 } }, labels: { formatter: (v) => v.toFixed(0) } },
-    { opposite: true, min: 0, max: 10000, title: { text: 'Bucket', style: { fontWeight: 600 } },
-      labels: { formatter: (v) => `${Math.round(v / 1000)}k` } },
+    { min: cpuAxisMin.value, max: cpuAxisMax.value, tickAmount: (cpuAxisMax.value - cpuAxisMin.value) / 5,
+      labels: { minWidth: 32, formatter: (v) => v.toFixed(0) } },
   ],
   annotations: {
     yaxis: [
@@ -141,7 +167,7 @@ const usageOptions = stableOptions(() => base({
       ...(gates.value.remoteAdd ? [{ y: gates.value.remoteAdd, borderColor: PALETTE.amber, strokeDashArray: 3, opacity: 0.6 }] : []),
     ],
   },
-  tooltip: { shared: true, y: { formatter: (v, { seriesIndex }) => (seriesIndex === 0 ? v.toFixed(2) : Math.round(v).toLocaleString('en')) } },
+  tooltip: { shared: true, y: { formatter: (v) => (Number.isFinite(v) ? v.toFixed(2) : '—') } },
 }));
 
 // ── By role ────────────────────────────────────────────────────────────────

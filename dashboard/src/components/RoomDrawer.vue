@@ -40,26 +40,32 @@
                     </ul>
                   </div>
 
-                  <!-- facts -->
+                  <!-- headline gauges -->
+                  <div v-if="gauges.length" class="grid grid-cols-3 gap-3">
+                    <GaugeChart v-for="g in gauges" :key="g.label" v-bind="g" />
+                  </div>
+
+                  <!-- facts, each with its trend over the range -->
                   <dl class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    <div v-for="f in facts" :key="f.label" class="card px-3 py-2.5">
+                    <div v-for="f in facts" :key="f.label" class="card flex flex-col overflow-hidden px-3 pt-2.5">
                       <dt class="text-[11px] font-bold uppercase tracking-wider text-slate-400">{{ f.label }}</dt>
                       <dd class="mt-0.5 text-lg font-extrabold tabular-nums text-slate-900">{{ f.value }}</dd>
                       <dd v-if="f.sub" class="text-[11px] text-slate-500">{{ f.sub }}</dd>
+                      <div class="-mx-3 mt-auto h-9 pt-1">
+                        <ApexChart v-if="f.spark && f.spark.length > 2" type="area" height="32" :options="sparkFor(f.color)" :series="[{ name: f.label, data: f.spark }]" />
+                      </div>
                     </div>
                   </dl>
 
-                  <!-- charts -->
-                  <div class="card px-4 pt-3">
-                    <div class="flex items-center justify-between">
-                      <h3 class="text-sm font-bold text-slate-900">{{ CHARTS.find((c) => c.key === chart).label }}</h3>
-                      <TabSwitch v-model="chart" :tabs="CHARTS" />
+                  <!-- small multiples: one measure per chart, one time axis -->
+                  <div v-if="series.length > 1" class="grid gap-3 sm:grid-cols-2">
+                    <div v-for="c in smallCharts" :key="c.key" class="card px-3 pt-3">
+                      <h3 class="text-sm font-bold text-slate-900">{{ c.label }}</h3>
+                      <p class="text-[11px] text-slate-500">{{ c.note }}</p>
+                      <ApexChart type="area" height="150" :options="c.options" :series="c.series" />
                     </div>
-                    <Transition name="fade" mode="out-in">
-                      <ApexChart v-if="series.length > 1" :key="chart" type="area" height="240" :options="chartOptions" :series="chartSeries" />
-                      <EmptyChart v-else :height="240" class="mb-4" />
-                    </Transition>
                   </div>
+                  <EmptyChart v-else :height="200" />
 
                   <!-- population -->
                   <div v-if="roleEntries.length" class="card px-4 py-3">
@@ -81,9 +87,9 @@ import { computed, ref } from 'vue';
 import ApexChart from 'vue3-apexcharts';
 import { Dialog, DialogPanel, DialogTitle, TransitionRoot, TransitionChild } from '@headlessui/vue';
 import { faArrowUpRightFromSquare, faXmark, faHeartPulse } from '@fortawesome/free-solid-svg-icons';
-import TabSwitch from './TabSwitch.vue';
 import EmptyChart from './EmptyChart.vue';
-import { base, PALETTE, stableOptions } from '../lib/apex.js';
+import GaugeChart from './GaugeChart.vue';
+import { base, PALETTE, sparkline, stableOptions } from '../lib/apex.js';
 import { fmtCompact, fmtDuration, fmtInt } from '../lib/format.js';
 import { progressEta, storedEnergy, CONTROLLER_DOWNGRADE } from '../lib/derive.js';
 
@@ -94,13 +100,6 @@ const props = defineProps({
 });
 defineEmits(['close']);
 
-const CHARTS = [
-  { key: 'stored', label: 'Stored energy' },
-  { key: 'fill', label: 'Spawn energy' },
-  { key: 'controller', label: 'Controller' },
-  { key: 'cpu', label: 'CPU' },
-];
-const chart = ref('stored');
 const closeButton = ref(null);
 
 const eta = computed(() => progressEta(props.series, { progress: 'controller_progress', total: 'controller_progress_total', level: 'rcl' }));
@@ -109,9 +108,12 @@ const facts = computed(() => {
   const r = props.room;
   if (!r) return [];
   const out = [
-    { label: 'Stored', value: fmtCompact(storedEnergy(r)), sub: `storage ${fmtCompact(r.storageEnergy)} · terminal ${fmtCompact(r.terminalEnergy)}` },
-    { label: 'Spawn energy', value: r.energyCapacity ? `${Math.round((r.energy / r.energyCapacity) * 100)}%` : '—', sub: `${fmtInt(r.energy)} / ${fmtInt(r.energyCapacity)}` },
-    { label: 'Creeps', value: fmtInt(r.creeps), sub: `${r.spawns} spawn${r.spawns === 1 ? '' : 's'}` },
+    { label: 'Stored', value: fmtCompact(storedEnergy(r)), sub: `storage ${fmtCompact(r.storageEnergy)} · terminal ${fmtCompact(r.terminalEnergy)}`,
+      spark: props.series.map((p) => [p.ts, Math.round(storedEnergy(p))]), color: PALETTE.indigo },
+    { label: 'Spawn energy', value: r.energyCapacity ? `${Math.round((r.energy / r.energyCapacity) * 100)}%` : '—', sub: `${fmtInt(r.energy)} / ${fmtInt(r.energyCapacity)}`,
+      spark: props.series.map((p) => [p.ts, p.energy_cap ? Math.round((p.energy / p.energy_cap) * 100) : 0]), color: PALETTE.emerald },
+    { label: 'Creeps', value: fmtInt(r.creeps), sub: `${r.spawns} spawn${r.spawns === 1 ? '' : 's'}`,
+      spark: at('creeps').map(([t, v]) => [t, Math.round(v)]), color: PALETTE.sky },
   ];
   if (r.owned && r.rcl) {
     out.push({
@@ -120,14 +122,17 @@ const facts = computed(() => {
       sub: r.controllerProgressTotal ? `${Math.round((r.controllerProgress / r.controllerProgressTotal) * 100)}% of ${fmtCompact(r.controllerProgressTotal)}` : '',
     });
     const full = CONTROLLER_DOWNGRADE[r.rcl];
-    out.push({ label: 'Downgrade timer', value: fmtCompact(r.ticksToDowngrade), sub: full ? `${Math.round((r.ticksToDowngrade / full) * 100)}% of full` : '' });
+    out.push({ label: 'Downgrade timer', value: fmtCompact(r.ticksToDowngrade), sub: full ? `${Math.round((r.ticksToDowngrade / full) * 100)}% of full` : '',
+      spark: at('ticks_to_downgrade'), color: PALETTE.amber });
   }
   if (r.towerCount > 0) {
     const avg = r.towerEnergy / r.towerCount;
-    out.push({ label: 'Towers', value: `${Math.round((avg / 1000) * 100)}%`, sub: `${fmtInt(r.towerEnergy)} energy in ${r.towerCount}` });
+    out.push({ label: 'Towers', value: `${Math.round((avg / 1000) * 100)}%`, sub: `${fmtInt(r.towerEnergy)} energy in ${r.towerCount}`,
+      spark: at('tower_energy'), color: PALETTE.rose });
   }
   if (r.owned) {
-    out.push({ label: 'Upgrading', value: r.upgradePerTick ? `${r.upgradePerTick.toFixed(1)}/tick` : '—', sub: r.gclFocus ? 'GCL focus' : (r.policy || '') });
+    out.push({ label: 'Upgrading', value: r.upgradePerTick ? `${r.upgradePerTick.toFixed(1)}/tick` : '—', sub: r.gclFocus ? 'GCL focus' : (r.policy || ''),
+      spark: at('upgrade_per_tick'), color: PALETTE.violet });
     if (r.upgradeWork > 0 || r.boostLab) {
       out.push({
         label: 'Boosted',
@@ -136,39 +141,128 @@ const facts = computed(() => {
       });
     }
   }
-  out.push({ label: 'Room CPU', value: r.cpuTotal ? r.cpuTotal.toFixed(2) : '—', sub: r.safeModeAvailable ? `${r.safeModeAvailable} safe modes` : '' });
+  out.push({ label: 'Room CPU', value: r.cpuTotal ? r.cpuTotal.toFixed(2) : '—', sub: r.safeModeAvailable ? `${r.safeModeAvailable} safe modes` : '',
+    spark: at('room_cpu'), color: PALETTE.sky });
   return out;
 });
 
-const chartSeries = computed(() => {
+// ── trends ──────────────────────────────────────────────────────────────────
+// lib.economy: storage plus the terminal above its 5K market reserve.
+const TERMINAL_RESERVE = 5000;
+const DEFICIT_LINE = 20000;
+const usableOf = (p) => (Number(p.storage_energy ?? p.storageEnergy) || 0)
+  + Math.max(0, (Number(p.terminal_energy ?? p.terminalEnergy) || 0) - TERMINAL_RESERVE);
+const at = (key) => props.series.map((p) => [p.ts, Number(p[key]) || 0]);
+
+function sparkFor(color) {
+  return sparkline(color);
+}
+
+// Stretches in deficit, shaded on the energy chart.
+const deficitBands = computed(() => {
+  const out = [];
+  let start = null;
   const s = props.series;
-  switch (chart.value) {
-    case 'stored':
-      return [
-        { name: 'Storage', data: s.map((p) => [p.ts, Math.round(p.storage_energy || 0)]) },
-        { name: 'Terminal', data: s.map((p) => [p.ts, Math.round(p.terminal_energy || 0)]) },
-      ];
-    case 'fill':
-      return [{ name: 'Spawn energy', data: s.map((p) => [p.ts, p.energy_cap ? +((p.energy / p.energy_cap) * 100).toFixed(1) : 0]) }];
-    case 'controller':
-      return [{ name: 'Progress', data: s.map((p) => [p.ts, p.controller_progress_total ? +((p.controller_progress / p.controller_progress_total) * 100).toFixed(2) : 100]) }];
-    default:
-      return [{ name: 'CPU', data: s.map((p) => [p.ts, +(p.room_cpu || 0).toFixed(3)]) }];
-  }
+  s.forEach((p, i) => {
+    const short = p.policy === 'deficit' || p.policy === 'bootstrap';
+    if (short && start === null) start = p.ts;
+    if ((!short || i === s.length - 1) && start !== null) {
+      out.push({ x: start, x2: p.ts, fillColor: PALETTE.rose, opacity: 0.1, borderColor: 'transparent' });
+      start = null;
+    }
+  });
+  return out;
 });
 
-const chartOptions = stableOptions(() => {
-  const pct = chart.value === 'fill' || chart.value === 'controller';
-  return base({
-    chart: { stacked: chart.value === 'stored' },
-    colors: chart.value === 'stored' ? [PALETTE.indigo, PALETTE.sky] : chart.value === 'cpu' ? [PALETTE.violet] : [PALETTE.emerald],
-    fill: { type: 'gradient', gradient: { opacityFrom: 0.35, opacityTo: 0.04 } },
-    yaxis: [pct
-      ? { min: 0, max: 100, labels: { formatter: (v) => `${Math.round(v)}%` } }
-      : { labels: { formatter: (v) => (chart.value === 'cpu' ? v.toFixed(2) : fmtCompact(v)) } }],
-    legend: { show: chart.value === 'stored' },
-    tooltip: { shared: true },
+const smallCharts = computed(() => {
+  const r = props.room || {};
+  const s = props.series;
+  const ts = s.map((p) => p.ts);
+  const x = ts.length ? { min: Math.min(...ts), max: Math.max(...ts) } : {};
+  const opts = (color, extra = {}) => base({
+    chart: { group: 'room-time', id: `room-${color}` },
+    colors: [color],
+    stroke: { width: 2 },
+    fill: { type: 'gradient', gradient: { opacityFrom: 0.3, opacityTo: 0.03 } },
+    xaxis: { ...x, labels: { datetimeUTC: false, style: { fontSize: '10px' } } },
+    legend: { show: false },
+    ...extra,
   });
+  const line = (y, text, color) => ({ y, borderColor: color, strokeDashArray: 4,
+    label: { text, position: 'left', textAnchor: 'start', offsetX: 6, borderColor: 'transparent', style: { color, background: 'transparent', fontWeight: 700, fontSize: '10px' } } });
+  const out = [];
+  if (r.owned) {
+    out.push({
+      key: 'usable', label: 'Usable energy', note: 'storage + terminal over its 5K reserve; red where the room was in deficit',
+      series: [{ name: 'Usable', data: s.map((p) => [p.ts, Math.round(usableOf(p))]) }],
+      options: opts(PALETTE.indigo, {
+        // Up to at least 25K, so the 20K line is always in view.
+        yaxis: { min: 0, max: Math.max(DEFICIT_LINE * 1.25, ...s.map((p) => usableOf(p))), tickAmount: 3,
+          labels: { minWidth: 34, formatter: (v) => fmtCompact(v) } },
+        annotations: { xaxis: deficitBands.value, yaxis: [line(DEFICIT_LINE, 'deficit line 20K', PALETTE.rose)] },
+        tooltip: { y: { formatter: (v) => fmtInt(v) } },
+      }),
+    });
+    out.push({
+      key: 'upgrade', label: 'Upgrade per tick', note: r.rcl >= 8 ? 'an RCL8 controller takes at most 15' : 'controller progress per tick',
+      series: [{ name: 'Upgrade', data: at('upgrade_per_tick').map(([t, v]) => [t, +v.toFixed(1)]) }],
+      options: opts(PALETTE.violet, {
+        yaxis: { min: 0, ...(r.rcl >= 8 ? { max: 16 } : {}), tickAmount: 4, labels: { minWidth: 34, formatter: (v) => v.toFixed(0) } },
+        annotations: r.rcl >= 8 ? { yaxis: [line(15, 'cap 15', PALETTE.slate)] } : {},
+        tooltip: { y: { formatter: (v) => `${v}/tick` } },
+      }),
+    });
+  }
+  out.push({
+    key: 'fill', label: 'Spawn energy', note: 'extensions and spawns filled',
+    series: [{ name: 'Filled', data: s.map((p) => [p.ts, p.energy_cap ? +((p.energy / p.energy_cap) * 100).toFixed(0) : 0]) }],
+    options: opts(PALETTE.emerald, {
+      yaxis: { min: 0, max: 100, tickAmount: 2, labels: { minWidth: 34, formatter: (v) => `${Math.round(v)}%` } },
+      tooltip: { y: { formatter: (v) => `${v}%` } },
+    }),
+  });
+  out.push({
+    key: 'cpu', label: 'Room CPU', note: 'creeps, spawns, towers and labs here',
+    series: [{ name: 'CPU', data: at('room_cpu').map(([t, v]) => [t, +v.toFixed(2)]) }],
+    options: opts(PALETTE.sky, {
+      yaxis: { min: 0, tickAmount: 3, labels: { minWidth: 34, formatter: (v) => v.toFixed(1) } },
+      tooltip: { y: { formatter: (v) => v.toFixed(2) } },
+    }),
+  });
+  return out;
+});
+
+// ── gauges ──────────────────────────────────────────────────────────────────
+const gauges = computed(() => {
+  const r = props.room;
+  if (!r || !r.owned) return [];
+  const usable = usableOf(r);
+  const out = [{
+    label: 'Usable energy', value: usable, max: DEFICIT_LINE * 2, display: fmtCompact(usable),
+    caption: r.policy === 'deficit' ? 'in deficit · line 20K' : usable < DEFICIT_LINE ? 'under 20K, coping' : 'over the 20K line',
+    status: r.policy === 'deficit' ? 'critical' : usable < DEFICIT_LINE ? 'warning' : 'good',
+  }];
+  const cap = r.rcl >= 8 ? 15 : Math.max(1, r.upgradeWork || 0, r.upgradePerTick || 0);
+  const up = Number(r.upgradePerTick) || 0;
+  out.push({
+    label: 'Upgrade rate', value: up, max: cap, display: `${up.toFixed(1)}/t`,
+    caption: r.rcl >= 8 ? 'of the 15 cap' : `${r.upgradeWork || 0} WORK`,
+    status: up / cap >= 0.8 ? 'good' : up / cap >= 0.4 ? 'warning' : 'critical',
+  });
+  if (r.upgradeWork > 0) {
+    const share = r.boostedWork / r.upgradeWork;
+    out.push({
+      label: 'Boosted', value: r.boostedWork, max: r.upgradeWork, display: `${Math.round(share * 100)}%`,
+      caption: `${r.boostedWork} of ${r.upgradeWork} WORK`, status: share >= 0.75 ? 'good' : share > 0 ? 'warning' : 'critical',
+    });
+  } else {
+    const fill = r.energyCapacity ? r.energy / r.energyCapacity : 0;
+    out.push({
+      label: 'Spawn energy', value: r.energy, max: Math.max(1, r.energyCapacity), display: `${Math.round(fill * 100)}%`,
+      caption: `${fmtInt(r.energy)} / ${fmtInt(r.energyCapacity)}`, status: fill >= 0.5 ? 'good' : fill >= 0.25 ? 'warning' : 'critical',
+    });
+  }
+  return out;
 });
 
 const roleEntries = computed(() => Object.entries(props.room?.creepsByRole || {}).sort((a, b) => b[1] - a[1]));
@@ -177,7 +271,9 @@ const roleOptions = stableOptions(() => base({
   chart: { type: 'bar' },
   plotOptions: { bar: { horizontal: true, borderRadius: 3, barHeight: '60%' } },
   colors: [PALETTE.indigo],
-  xaxis: { type: 'category', categories: roleEntries.value.map(([r]) => r), labels: { formatter: (v) => Math.round(v) } },
+  // Whole creeps only: one tick per creep, so no repeated labels.
+  xaxis: { type: 'category', categories: roleEntries.value.map(([r]) => r), tickAmount: Math.max(1, ...roleEntries.value.map(([, c]) => c)),
+    labels: { formatter: (v) => Math.round(v) } },
   dataLabels: { enabled: true, style: { fontSize: '11px', fontWeight: 700 } },
   grid: { yaxis: { lines: { show: false } } },
   legend: { show: false },

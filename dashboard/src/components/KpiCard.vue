@@ -28,6 +28,12 @@
       <span v-if="sub" class="truncate font-medium text-slate-500" :title="sub">{{ sub }}</span>
     </div>
 
+    <!-- Against its limit, with the lines that matter ticked. -->
+    <div v-if="meter" class="mt-2.5">
+      <Meter :value="meter.value" :max="meter.max" :status="meter.status || 'neutral'" :markers="meter.markers || []" :label="label" thin />
+      <div v-if="meter.caption" class="mt-1 truncate text-[11px] font-medium text-slate-400" :title="meter.caption">{{ meter.caption }}</div>
+    </div>
+
     <div class="-mx-4 -mb-2 mt-1 h-12 overflow-hidden rounded-b-xl">
       <ApexChart v-if="sparkSeries.length > 1" type="area" height="40" :options="sparkOptions" :series="[{ name: label, data: sparkSeries }]" />
     </div>
@@ -39,6 +45,7 @@ import { computed } from 'vue';
 import ApexChart from 'vue3-apexcharts';
 import { faArrowTrendUp, faArrowTrendDown, faMinus } from '@fortawesome/free-solid-svg-icons';
 import InfoPopover from './InfoPopover.vue';
+import Meter from './Meter.vue';
 import { sparkline, PALETTE } from '../lib/apex.js';
 
 const props = defineProps({
@@ -52,6 +59,8 @@ const props = defineProps({
   // { text, direction: 'up'|'down'|'flat', good: true|false|null }
   delta: { type: Object, default: null },
   spark: { type: Array, default: () => [] },
+  // { value, max, status: good|warning|critical|neutral, markers: [{at, label}], caption }
+  meter: { type: Object, default: null },
 });
 
 const TONES = {

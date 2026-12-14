@@ -100,23 +100,27 @@
         <div class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Over time</div>
         <TabSwitch v-model="tab" :tabs="TABS" />
       </div>
-      <ApexChart v-if="tab === 'boosts'" key="boosts" type="line" height="240" :options="boostOptions" :series="boostSeries" />
+      <!-- Two measures, two charts on one time axis (no dual axis). -->
+      <template v-if="tab === 'boosts'">
+        <p class="mt-2 text-xs font-bold text-slate-600">Upgrader WORK boosted</p>
+        <ApexChart key="boosts" type="area" height="150" :options="boostOptions" :series="boostSeries" />
+        <p class="mt-1 text-xs font-bold text-slate-600">GCL progress per hour</p>
+        <ApexChart key="gcl" type="line" height="150" :options="gclOptions" :series="gclSeries" />
+      </template>
       <ApexChart v-else key="stock" type="line" height="240" :options="stockOptions" :series="stockSeries" />
       <p class="mt-1 text-[11px] text-slate-400">
-        Boosted share of upgrader WORK against GCL progress per hour; shaded where the chain stood idle.
-        Recorded from 2026-12-14.
+        Shaded where the chain stood idle. Recorded from 2026-12-14.
       </p>
     </div>
 
     <!-- Where the boost goes -->
     <div v-if="boostRooms.length" class="mt-5">
-      <div class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Boost rooms</div>
-      <div class="mt-2 flex flex-wrap gap-2">
-        <div v-for="r in boostRooms" :key="r.name" class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs">
-          <span class="font-bold text-slate-900">{{ r.name }}</span>
-          <span class="text-slate-500"> · {{ fmtInt(r.stock) }} in stock · </span>
-          <span :class="r.boosted ? 'font-bold text-indigo-600' : 'text-slate-500'">{{ r.boosted }}/{{ r.work }} WORK boosted</span>
-        </div>
+      <div class="flex items-baseline justify-between">
+        <div class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Boost rooms · upgrader WORK boosted</div>
+        <div class="text-xs text-slate-500">least boosted first</div>
+      </div>
+      <div class="mt-3">
+        <MeterList :rows="boostRows" :columns="2" />
       </div>
     </div>
   </Panel>
@@ -131,6 +135,7 @@ import TabSwitch from './TabSwitch.vue';
 import { fmtInt, fmtCompact, fmtDuration } from '../lib/format.js';
 import { base, PALETTE, stableOptions } from '../lib/apex.js';
 import { etaTrend } from '../lib/derive.js';
+import MeterList from './MeterList.vue';
 
 const props = defineProps({
   chem: { type: Object, default: null },
@@ -146,15 +151,20 @@ const tab = ref('boosts');
 const withMetrics = computed(() => props.history.filter((r) => r.metrics && Object.keys(r.metrics).length));
 const hasMetrics = computed(() => withMetrics.value.filter((r) => r.metrics.upgradeWork > 0).length >= 3);
 
-const boostSeries = computed(() => {
-  const share = withMetrics.value
+const boostSeries = computed(() => [{
+  name: 'Boosted',
+  data: withMetrics.value
     .filter((r) => r.metrics.upgradeWork > 0)
-    .map((r) => [r.ts, Math.round((r.metrics.boostedWork / r.metrics.upgradeWork) * 100)]);
-  const gcl = etaTrend(props.history, { progress: 'gcl_progress', total: 'gcl_progress_total', level: 'gcl_level' }).perHour;
-  return [
-    { name: 'Boosted WORK %', type: 'area', data: share },
-    { name: 'GCL progress/hour', type: 'line', data: gcl },
-  ];
+    .map((r) => [r.ts, Math.round((r.metrics.boostedWork / r.metrics.upgradeWork) * 100)]),
+}]);
+const gclSeries = computed(() => [{
+  name: 'GCL progress/hour',
+  data: etaTrend(props.history, { progress: 'gcl_progress', total: 'gcl_progress_total', level: 'gcl_level' }).perHour,
+}]);
+// Both charts span the same range so their time axes line up.
+const xRange = computed(() => {
+  const ts = props.history.map((r) => r.ts);
+  return ts.length ? { min: Math.min(...ts), max: Math.max(...ts) } : {};
 });
 // Shade the stretches where the chain stood idle (chemIdle averaged over a
 // point: more than half the point idle).
@@ -173,15 +183,25 @@ const idleBands = computed(() => {
   return bands;
 });
 const boostOptions = stableOptions(() => base({
-  colors: [PALETTE.indigo, PALETTE.emerald],
-  stroke: { width: [1.5, 2.5] },
-  fill: { type: ['gradient', 'solid'], gradient: { opacityFrom: 0.25, opacityTo: 0.02 } },
-  yaxis: [
-    { min: 0, max: 100, labels: { formatter: (v) => `${Math.round(v)}%` }, title: { text: 'boosted', style: { fontWeight: 600 } } },
-    { opposite: true, labels: { formatter: (v) => fmtCompact(v) }, title: { text: 'GCL/hour', style: { fontWeight: 600 } } },
-  ],
+  chart: { group: 'chem-time', id: 'chem-boosts' },
+  colors: [PALETTE.indigo],
+  stroke: { width: 2 },
+  fill: { type: 'gradient', gradient: { opacityFrom: 0.28, opacityTo: 0.03 } },
+  xaxis: { ...xRange.value, labels: { show: false } },
+  yaxis: { min: 0, max: 100, tickAmount: 2, labels: { minWidth: 40, formatter: (v) => `${Math.round(v)}%` } },
   annotations: { xaxis: idleBands.value },
-  tooltip: { shared: true },
+  legend: { show: false },
+  tooltip: { y: { formatter: (v) => `${v}%` } },
+}));
+const gclOptions = stableOptions(() => base({
+  chart: { group: 'chem-time', id: 'chem-gcl' },
+  colors: [PALETTE.violet],
+  stroke: { width: 2 },
+  xaxis: { ...xRange.value },
+  yaxis: { tickAmount: 2, labels: { minWidth: 40, formatter: (v) => fmtCompact(v) } },
+  annotations: { xaxis: idleBands.value },
+  legend: { show: false },
+  tooltip: { y: { formatter: (v) => `${fmtCompact(v)}/hour` } },
 }));
 
 const STOCK_KEYS = [['gh2o', 'GH2O', PALETTE.indigo], ['gh', 'GH', PALETTE.sky], ['oh', 'OH', PALETTE.teal], ['l', 'L', PALETTE.amber]];
@@ -261,6 +281,22 @@ const columns = computed(() => {
     { key: 'gh2o', label: 'Boost', nodes: [node('GH2O', c.target, 'GH + OH')] },
   ];
 });
+
+// One meter per boost room: boosted share of its upgrader WORK; the stock it
+// holds is the sub-line, flagged when it is under a boost lab's 150.
+const boostRows = computed(() => boostRooms.value.map((r) => {
+  const share = r.work ? r.boosted / r.work : 0;
+  return {
+    key: r.name,
+    label: r.name,
+    sub: `${fmtInt(r.stock)} stock${r.stock < 150 ? ' · low' : ''}`,
+    value: r.boosted,
+    max: Math.max(1, r.work),
+    display: `${r.boosted} / ${r.work}`,
+    status: !r.work ? 'neutral' : share >= 0.75 ? 'good' : share > 0 ? 'warning' : 'critical',
+    title: `${r.name}: ${r.boosted} of ${r.work} upgrader WORK boosted, ${fmtInt(r.stock)} compound in stock`,
+  };
+}).sort((a, b) => (a.value / a.max) - (b.value / b.max) || a.label.localeCompare(b.label)));
 
 const boostRooms = computed(() => (props.rooms || [])
   .filter((r) => r.owned && r.boostLab)

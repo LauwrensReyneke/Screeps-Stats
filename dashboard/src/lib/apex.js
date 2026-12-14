@@ -28,6 +28,29 @@ export function chrome() {
     : { fore: PALETTE.slate, grid: PALETTE.grid, ink: '#334155', tooltip: 'light' };
 }
 
+// State colours for gauges, matching the meters: the fill carries the state,
+// the track is a lighter step of the same ramp (in dark mode, the fill mixed
+// into the card surface, as tailwind.config.js does for the tints).
+const STATUS_RAMP = {
+  neutral: { fill: '#6366f1', light: '#e0e7ff' },
+  good: { fill: '#10b981', light: '#d1fae5' },
+  warning: { fill: '#f59e0b', light: '#fef3c7' },
+  critical: { fill: '#f43f5e', light: '#ffe4e6' },
+};
+const DARK_SURFACE = '#111a2c';
+
+function mix(hex, base, a) {
+  const p = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const x = p(hex);
+  const y = p(base);
+  return `#${x.map((v, i) => Math.round(v * a + y[i] * (1 - a)).toString(16).padStart(2, '0')).join('')}`;
+}
+
+export function statusColors(status) {
+  const r = STATUS_RAMP[status] || STATUS_RAMP.neutral;
+  return { fill: r.fill, track: isDark.value ? mix(r.fill, DARK_SURFACE, 0.2) : r.light };
+}
+
 export const SERIES_COLORS = [
   PALETTE.indigo, PALETTE.sky, PALETTE.emerald, PALETTE.amber,
   PALETTE.violet, PALETTE.rose, PALETTE.teal, PALETTE.orange, PALETTE.slate,

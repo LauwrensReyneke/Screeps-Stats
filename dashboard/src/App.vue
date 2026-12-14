@@ -45,15 +45,21 @@
           <p class="mt-0.5 text-sm text-slate-500">{{ currentView.blurb }}</p>
         </div>
 
+        <!-- Each detail view leads with its headline ratios as gauges. -->
+        <section v-if="gauges.length" :key="`gauges-${view}`" class="rise grid grid-cols-2 gap-4 md:grid-cols-3" style="animation-delay: 20ms">
+          <GaugeChart v-for="g in gauges" :key="g.label" v-bind="g" />
+        </section>
+
         <!-- ── Overview: how are we doing, on one screen ─────────────────── -->
         <template v-if="view === 'overview'">
-          <OverviewHero class="rise" style="animation-delay: 30ms" :data="{ ...data, rooms }" :eta="gclEta" :cpu="avgCpu" :cpuTarget="cpuTarget" />
+          <OverviewHero class="rise" style="animation-delay: 30ms" :data="{ ...data, rooms }" :eta="gclEta" :cpu="avgCpu" :cpuTarget="cpuTarget" :cpuLimit="cpuLimit" />
 
           <section class="rise grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6" style="animation-delay: 60ms">
             <KpiCard
               label="CPU" :icon="faMicrochip" :tone="cpuTone"
               :value="avgCpu.toFixed(1)" :unit="`/ ${cpuLimit}`"
               :sub="cpuSub"
+              :meter="cpuMeter"
               :spark="history.map((r) => r.cpu_used)"
               info="Average CPU per tick over the selected range, from the bucket's change (a pixel adds 10,000 back): what the game charges, end-of-tick Memory writes included. 'bot avg' is the bot's own 100-tick average, which misses those (about 1.4 low). Pixels are generated below 17; the target is 18, the extra CPU going to remote mining."
             />
@@ -61,6 +67,7 @@
               label="Bucket" :icon="faBucket" :tone="bucketTone"
               :value="fmtCompact(data.cpu.bucket)"
               :sub="pixelsSub"
+              :meter="bucketMeter"
               :spark="history.map((r) => r.cpu_bucket)"
               info="Banked CPU. With pixel generation on, it cycles 0 → 10,000 by design; a bucket that stays low while CPU is above the limit is the problem."
             />
@@ -68,6 +75,7 @@
               label="GCL" :icon="faArrowUpRightDots" tone="violet"
               :value="data.global?.gcl?.level || 0"
               :sub="gclSub"
+              :meter="gclMeter"
               :spark="history.filter((r) => r.gcl_progress_total).map((r) => r.gcl_progress / r.gcl_progress_total)"
               info="Global control level: each level is one more room you may claim. The ETA uses the progress rate across the range."
             />
@@ -75,6 +83,7 @@
               label="Rooms" :icon="faLayerGroup" tone="sky"
               :value="ownedRooms.length" :unit="`/ ${data.global?.gcl?.level || '—'}`"
               :sub="roomsSub"
+              :meter="roomsMeter"
               :spark="history.map((r) => r.owned_rooms || r.total_rooms)"
               info="Rooms owned against the GCL cap. A free slot means the colony may expand."
             />
@@ -90,6 +99,7 @@
               :value="fmtCompact(data.global?.credits || 0)"
               :delta="creditsDelta"
               :sub="marketSub"
+              :meter="creditsMeter"
               :spark="history.map((r) => r.credits)"
               info="Market credits, with the change over the selected range, what the bot spends a day, and how long until the 20M floor below which it stops buying."
             />
@@ -116,8 +126,11 @@
           <EnergyPanel class="rise" style="animation-delay: 30ms" :energy="data.global?.energy || null" />
           <PolicyTimeline :key="`policy-${loadedRange}`" class="rise" style="animation-delay: 60ms" :roomSeries="roomSeries" :ownedRooms="ownedRooms.map((r) => r.name)" />
           <section :key="`econ-${loadedRange}`" class="rise grid items-start gap-5 xl:grid-cols-2" style="animation-delay: 90ms">
-            <RemotePanel :remote="data.global?.remote || {}" :cpu="data.cpu || null" />
-            <ColonyPanel :history="history" :roomSeries="roomSeries" :ownedRooms="ownedRooms.map((r) => r.name)" />
+            <RoomBuffers :rooms="rooms" @open="openRoom" />
+            <div class="flex flex-col gap-5">
+              <RemotePanel :remote="data.global?.remote || {}" :cpu="data.cpu || null" />
+              <ColonyPanel :history="history" :roomSeries="roomSeries" :ownedRooms="ownedRooms.map((r) => r.name)" />
+            </div>
           </section>
         </template>
 
@@ -157,9 +170,11 @@ import ChemPanel from './components/ChemPanel.vue';
 import LimitingPanel from './components/LimitingPanel.vue';
 import PolicyTimeline from './components/PolicyTimeline.vue';
 import OverviewHero from './components/OverviewHero.vue';
+import RoomBuffers from './components/RoomBuffers.vue';
+import GaugeChart from './components/GaugeChart.vue';
 import { isDark } from './lib/theme.js';
 import { fmtInt, fmtCompact, fmtDuration, fmtBytes, fmtSigned } from './lib/format.js';
-import { buildAlerts, currentEta, msPerTick, trueCpu, creditBurn } from './lib/derive.js';
+import { buildAlerts, currentEta, msPerTick, trueCpu, creditBurn, CREDIT_FLOOR } from './lib/derive.js';
 import { usePref } from './lib/prefs.js';
 
 const RANGES = [
@@ -330,6 +345,131 @@ const gclSub = computed(() => {
   if (!g?.progressTotal) return '';
   const pct = `${Math.round((g.progress / g.progressTotal) * 100)}%`;
   return gclEta.value?.msLeft ? `${pct} · next in ${fmtDuration(gclEta.value.msLeft)}` : pct;
+});
+
+// ── Gauges: each detail view's headline ratios ─────────────────────────────
+const shareStatus = (share, good, warn) => (share >= good ? 'good' : share >= warn ? 'warning' : 'critical');
+
+const gauges = computed(() => {
+  const d = data.value;
+  if (!d) return [];
+  const owned = ownedRooms.value;
+  if (view.value === 'growth') {
+    const g = d.global?.gcl || {};
+    const work = owned.reduce((n, r) => n + (r.upgradeWork || 0), 0);
+    const boosted = owned.reduce((n, r) => n + (r.boostedWork || 0), 0);
+    const chem = d.global?.chem;
+    const stock = chem ? (chem.stock?.GH2O || 0) + (chem.stock?.GH || 0) : 0;
+    const target = chem?.target || 3000;
+    const eta = gclEta.value;
+    return [
+      {
+        label: `To GCL ${(g.level || 0) + 1}`, value: g.progress || 0, max: g.progressTotal || 1,
+        display: `${g.progressTotal ? ((g.progress / g.progressTotal) * 100).toFixed(1) : 0}%`,
+        caption: eta?.msLeft ? `~${fmtDuration(eta.msLeft)} to go` : `${fmtCompact(g.progress || 0)} of ${fmtCompact(g.progressTotal || 0)}`,
+        status: 'neutral',
+      },
+      {
+        label: 'Upgrader WORK boosted', value: boosted, max: Math.max(1, work),
+        display: `${work ? Math.round((boosted / work) * 100) : 0}%`,
+        caption: `${boosted} of ${work} WORK`, status: shareStatus(work ? boosted / work : 0, 0.5, 0.25),
+      },
+      ...(chem ? [{
+        label: 'Boost stock', value: stock, max: target, display: fmtCompact(stock),
+        caption: `of ${fmtCompact(target)} target · GH2O ${fmtCompact(chem.stock?.GH2O || 0)}`,
+        status: shareStatus(stock / target, 0.66, 0.33),
+      }] : []),
+    ];
+  }
+  if (view.value === 'economy') {
+    const e = d.global?.energy?.total;
+    const short = owned.filter((r) => r.policy === 'deficit' || r.policy === 'bootstrap').length;
+    const out = [];
+    if (e && e.in > 0) {
+      out.push({
+        label: 'Energy to controllers', value: e.upgrade, max: e.in, display: `${Math.round((e.upgrade / e.in) * 100)}%`,
+        caption: `${Math.round(e.upgrade)} of ${Math.round(e.in)} a tick`, status: shareStatus(e.upgrade / e.in, 0.6, 0.45),
+      });
+    }
+    out.push({
+      label: 'Rooms with a buffer', value: owned.length - short, max: Math.max(1, owned.length),
+      display: `${owned.length - short} / ${owned.length}`, caption: `${short} in deficit or bootstrap`,
+      status: short >= 5 ? 'critical' : short >= 2 ? 'warning' : 'good',
+    });
+    if (e && e.in > 0) {
+      const share = e.spawn / e.in;
+      out.push({
+        label: 'Spent on spawning', value: e.spawn, max: e.in, display: `${Math.round(share * 100)}%`,
+        caption: `${Math.round(e.spawn)} a tick · lower is better`, status: share <= 0.25 ? 'good' : share <= 0.35 ? 'warning' : 'critical',
+      });
+    }
+    return out;
+  }
+  if (view.value === 'systems') {
+    const bucket = Number(d.cpu?.bucket) || 0;
+    const perCreep = Number(d.cpuPerCreep) || 0;
+    return [
+      {
+        label: 'CPU', value: avgCpu.value, max: cpuLimit.value, display: avgCpu.value.toFixed(1),
+        caption: `target ${cpuTarget.value} · limit ${cpuLimit.value}`, status: cpuMeter.value.status,
+      },
+      {
+        label: 'Bucket', value: bucket, max: 10000, display: fmtCompact(bucket),
+        caption: `${fmtInt(d.global?.pixels || 0)} pixels`, status: bucketMeter.value.status,
+      },
+      {
+        label: 'CPU per creep', value: perCreep, max: 0.5, display: perCreep.toFixed(3),
+        caption: 'one action is 0.2 · lower is better', status: perCreep <= 0.3 ? 'good' : perCreep <= 0.4 ? 'warning' : 'critical',
+      },
+    ];
+  }
+  return [];
+});
+
+// ── KPI meters: each value against its limit ──────────────────────────────
+const cpuMeter = computed(() => {
+  const g = data.value?.cpu?.gates || {};
+  const v = avgCpu.value;
+  return {
+    value: v, max: cpuLimit.value,
+    status: v > cpuLimit.value ? 'critical' : v > cpuTarget.value ? 'warning' : 'good',
+    markers: [
+      { at: g.pixels || cpuLimit.value * 0.85, label: `pixels stop above ${g.pixels || cpuLimit.value * 0.85}` },
+      { at: cpuTarget.value, label: `target ${cpuTarget.value}` },
+    ],
+    caption: `${(cpuTarget.value - v >= 0 ? cpuTarget.value - v : v - cpuTarget.value).toFixed(1)} ${v <= cpuTarget.value ? 'under' : 'over'} the ${cpuTarget.value} target`,
+  };
+});
+const bucketMeter = computed(() => {
+  const b = Number(data.value?.cpu?.bucket) || 0;
+  return {
+    value: b, max: 10000,
+    status: b < 1000 ? 'critical' : b < 3000 ? 'warning' : 'good',
+    caption: `${Math.round(b / 100)}% of 10K${b >= 10000 ? ' · full' : ''}`,
+  };
+});
+const gclMeter = computed(() => {
+  const g = data.value?.global?.gcl;
+  if (!g?.progressTotal) return null;
+  return { value: g.progress, max: g.progressTotal, status: 'neutral', caption: `${fmtCompact(g.progress)} of ${fmtCompact(g.progressTotal)} to ${g.level + 1}` };
+});
+const roomsMeter = computed(() => {
+  const level = data.value?.global?.gcl?.level || 0;
+  if (!level) return null;
+  return { value: ownedRooms.value.length, max: level, status: 'neutral', caption: `${ownedRooms.value.length} of ${level} allowed` };
+});
+const creditsMeter = computed(() => {
+  const c = Number(data.value?.global?.credits) || 0;
+  const burn = creditBurn(history.value);
+  const days = burn?.daysToFloor;
+  // Scale: the floor sits a third of the way along, so the room above it reads.
+  const max = Math.max(CREDIT_FLOOR * 3, c);
+  return {
+    value: c, max,
+    status: c < CREDIT_FLOOR ? 'critical' : days !== null && days !== undefined && days < 3 ? 'critical' : days !== null && days !== undefined && days < 7 ? 'warning' : 'good',
+    markers: [{ at: CREDIT_FLOOR, label: 'buying stops below 20M' }],
+    caption: `${fmtCompact(Math.max(0, c - CREDIT_FLOOR))} above the 20M buying floor`,
+  };
 });
 
 const roomsSub = computed(() => {

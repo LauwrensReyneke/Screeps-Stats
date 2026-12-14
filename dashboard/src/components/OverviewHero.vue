@@ -30,12 +30,7 @@
           <p class="mt-1 text-[15px] font-bold leading-snug text-slate-900">{{ lever.title }}</p>
           <p class="mt-0.5 text-sm text-slate-500">{{ lever.detail }}</p>
         </div>
-        <dl class="grid grid-cols-3 gap-3">
-          <div v-for="s in glance" :key="s.label">
-            <dt class="text-xs font-semibold text-slate-500">{{ s.label }}</dt>
-            <dd class="mt-0.5 text-lg font-extrabold tabular-nums" :class="s.tone">{{ s.value }}</dd>
-          </div>
-        </dl>
+        <MeterList :rows="glance" />
       </div>
     </div>
   </section>
@@ -45,12 +40,14 @@
 import { computed } from 'vue';
 import { fmtCompact, fmtDuration } from '../lib/format.js';
 import { limitingFactors } from '../lib/derive.js';
+import MeterList from './MeterList.vue';
 
 const props = defineProps({
   data: { type: Object, required: true },
   eta: { type: Object, default: null },
   cpu: { type: Number, default: null },
   cpuTarget: { type: Number, default: 18 },
+  cpuLimit: { type: Number, default: 20 },
 });
 
 const gcl = computed(() => props.data.global?.gcl || {});
@@ -67,12 +64,28 @@ const glance = computed(() => {
   const work = owned.reduce((n, r) => n + (r.upgradeWork || 0), 0);
   const boosted = owned.reduce((n, r) => n + (r.boostedWork || 0), 0);
   const share = work ? boosted / work : 0;
-  const short = owned.filter((r) => r.policy === 'deficit' || r.policy === 'bootstrap').length;
-  const cpu = props.cpu;
+  const buffered = owned.filter((r) => r.policy === 'normal' || r.policy === 'surplus').length;
+  const cpu = props.cpu ?? 0;
   return [
-    { label: 'Boosted', value: work ? `${Math.round(share * 100)}%` : '—', tone: share >= 0.5 ? 'text-emerald-600' : share >= 0.25 ? 'text-amber-600' : 'text-rose-600' },
-    { label: 'Rooms short', value: `${short} / ${owned.length}`, tone: short >= 5 ? 'text-rose-600' : short >= 2 ? 'text-amber-600' : 'text-emerald-600' },
-    { label: 'CPU', value: cpu === null ? '—' : cpu.toFixed(1), tone: cpu !== null && cpu > props.cpuTarget ? 'text-amber-600' : 'text-slate-900' },
+    {
+      key: 'boost', label: 'Boosted', sub: 'upgrader WORK',
+      value: boosted, max: Math.max(1, work), display: `${boosted} / ${work}`,
+      status: share >= 0.5 ? 'good' : share >= 0.25 ? 'warning' : 'critical',
+      title: `${Math.round(share * 100)}% of upgrader WORK boosted`,
+    },
+    {
+      key: 'buffer', label: 'Buffered', sub: 'rooms over 20K',
+      value: buffered, max: Math.max(1, owned.length), display: `${buffered} / ${owned.length}`,
+      status: owned.length - buffered >= 5 ? 'critical' : owned.length - buffered >= 2 ? 'warning' : 'good',
+      title: 'Rooms whose storage and terminal hold 20K or more (not in deficit)',
+    },
+    {
+      key: 'cpu', label: 'CPU', sub: `target ${props.cpuTarget}`,
+      value: cpu, max: props.cpuLimit, display: cpu.toFixed(1),
+      status: cpu > props.cpuLimit ? 'critical' : cpu > props.cpuTarget ? 'warning' : 'good',
+      markers: [{ at: props.cpuTarget, label: `target ${props.cpuTarget}` }],
+      title: `CPU ${cpu.toFixed(1)} of ${props.cpuLimit}`,
+    },
   ];
 });
 </script>

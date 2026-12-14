@@ -80,6 +80,18 @@
       </p>
     </div>
 
+    <!-- Lab time (bot CHEM-24): where the labs' time went, reacting or why not -->
+    <div v-if="labTimeGroups.length" class="mt-5">
+      <div class="flex items-baseline justify-between">
+        <div class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Lab time · share of samples</div>
+        <div class="text-xs text-slate-500">last {{ ticksToText(chem.labTime.ticks) }}</div>
+      </div>
+      <div v-for="g in labTimeGroups" :key="g.key" class="mt-3">
+        <p class="mb-1.5 text-xs font-bold text-slate-600">{{ g.title }}</p>
+        <MeterList :rows="g.rows" />
+      </div>
+    </div>
+
     <!-- Satellites -->
     <div v-if="(chem.satellites || []).length" class="mt-3 flex flex-wrap items-center gap-2 text-xs">
       <span class="font-bold uppercase tracking-wide text-slate-400">Satellites</span>
@@ -285,6 +297,33 @@ const columns = computed(() => {
 
 // One meter per boost room: boosted share of its upgrader WORK; the stock it
 // holds is the sub-line, flagged when it is under a boost lab's 150.
+// ── lab time (bot CHEM-24) ─────────────────────────────────────────────────
+// Reacting is the goal; any blocker over a fifth of the time is worth a look.
+const labTimeGroups = computed(() => {
+  const lt = props.chem && props.chem.labTime;
+  if (!lt) return [];
+  const groups = [];
+  for (const [key, title] of [['hub', `Hub (${props.chem.hub})`], ['sat', 'Satellites']]) {
+    const shares = Object.entries(lt[key] || {}).sort((a, b) => b[1] - a[1]);
+    if (!shares.length) continue;
+    groups.push({
+      key,
+      title,
+      rows: shares.map(([state, share]) => ({
+        key: `${key}-${state}`,
+        label: state === 'reacting' ? 'Reacting' : 'Blocked',
+        sub: state === 'reacting' ? undefined : cap(state),
+        value: share * 100,
+        max: 100,
+        display: `${Math.round(share * 100)}%`,
+        status: state === 'reacting' ? (share >= 0.7 ? 'good' : 'warning') : (share >= 0.2 ? 'warning' : 'neutral'),
+        title: `${cap(state)}: ${Math.round(share * 100)}% of samples`,
+      })),
+    });
+  }
+  return groups;
+});
+
 const boostRows = computed(() => boostRooms.value.map((r) => {
   const share = r.work ? r.boosted / r.work : 0;
   return {

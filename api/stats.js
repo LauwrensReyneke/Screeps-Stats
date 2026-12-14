@@ -175,6 +175,13 @@ function normalizeStats(raw, fallbackShard) {
       // GH finished as GH2O (L scarce) or shipped as GH (lab time scarce), bot CHEM-20.
       finishing: typeof c.finishing === 'boolean' ? c.finishing : null,
       roomsShort: optNum(c.roomsShort),
+      // G batch size and where the labs' time went (bot CHEM-24): shares per state.
+      gBatch: optNum(c.gBatch),
+      labTime: c.labTime && typeof c.labTime === 'object' ? {
+        ticks: num(c.labTime.ticks, 0),
+        hub: Object.fromEntries(Object.entries(c.labTime.hub || {}).map(([k, v]) => [k, num(v, 0)])),
+        sat: Object.fromEntries(Object.entries(c.labTime.sat || {}).map(([k, v]) => [k, num(v, 0)])),
+      } : null,
       satellites: Array.isArray(c.satellites) ? c.satellites
         .filter((x) => x && typeof x.room === 'string')
         .map((x) => ({ room: x.room, step: typeof x.step === 'string' ? x.step : null, since: optNum(x.since) })) : [],

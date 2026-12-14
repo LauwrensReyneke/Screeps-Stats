@@ -187,6 +187,7 @@ export function metricsOf(s) {
     for (const [k, key] of [['GH', 'gh'], ['GH2O', 'gh2o'], ['OH', 'oh'], ['L', 'l'], ['UL', 'ul'], ['ZK', 'zk'], ['G', 'g']]) put(key, st[k]);
     put('chemIdle', chem.step ? 0 : 1);
     put('roomsShort', chem.roomsShort);
+    if (chem.labTime) put('hubReacting', chem.labTime.hub?.reacting ?? 0);
   }
   const e = s.global?.energy?.total;
   if (e) {

@@ -44,7 +44,8 @@ export function progressEta(rows, { progress, total, level }) {
 export const STARVED_BELOW = 5000;
 
 export function isStarved(room) {
-  return !!room.owned && room.rcl >= 4 && storedEnergy(room) < STARVED_BELOW;
+  // Not a bootstrapping room: it has no storage to hold anything yet.
+  return !!room.owned && room.rcl >= 4 && room.policy !== 'bootstrap' && storedEnergy(room) < STARVED_BELOW;
 }
 
 // Average energy per tower below which towers can't hold off an attack.
@@ -83,13 +84,15 @@ export function buildAlerts({ data, history }) {
     'bank-falling': 'bank falling',
     'no-upgrader': 'no upgrader',
     'labs-idle': 'labs idle',
+    'gcl-rate': 'GCL rate down',
   };
   for (const f of data.global?.watchdog || []) {
     alerts.push({
-      level: f.code === 'bank-falling' || f.code === 'no-upgrader' ? 'critical' : 'warning',
-      title: `${f.room} ${WATCHDOG_TITLE[f.code] || f.code}`,
+      level: f.code === 'bank-falling' || f.code === 'no-upgrader' || f.code === 'gcl-rate' ? 'critical' : 'warning',
+      title: f.room === 'colony' ? (WATCHDOG_TITLE[f.code] || f.code).replace(/^./, (c) => c.toUpperCase())
+        : `${f.room} ${WATCHDOG_TITLE[f.code] || f.code}`,
       detail: `${f.detail} · for ${Number(f.ticks).toLocaleString('en')} ticks (watchdog)`,
-      room: f.room,
+      room: f.room === 'colony' ? undefined : f.room,
     });
   }
 
@@ -321,18 +324,24 @@ export function limitingFactors(data) {
     });
   }
 
-  // Energy: rooms whose policy holds their upgrader below what it could take.
-  const short = owned.filter((r) => r.policy === 'deficit' || r.policy === 'bootstrap');
+  // Energy: what each RCL8 room's budget allows (bot lib.budget, ECO-30)
+  // against the 15 a tick its controller takes.
   if (owned.length) {
-    const stake = short.reduce((n, r) => n + Math.max(0, RCL8_CAP - (r.upgradePerTick || 0)), 0);
+    const budgets = owned.filter((r) => r.budget);
+    const under = budgets.filter((r) => r.rcl >= 8 && r.budget.allowance < RCL8_CAP - 0.5)
+      .sort((a, b) => a.budget.allowance - b.budget.allowance);
+    const stake = under.reduce((n, r) => n + (RCL8_CAP - r.budget.allowance), 0);
+    const allowed = budgets.reduce((n, r) => n + (Number(r.budget.allowance) || 0), 0);
     const total = data.global?.energy?.total;
     const flow = total ? ` · stores ${total.banked >= 0 ? '+' : ''}${(total.banked || 0).toFixed(0)}/tick, spawning ${(total.spawn || 0).toFixed(0)} of ${(total.in || 0).toFixed(0)} in` : '';
     out.push({
       key: 'energy',
-      title: short.length ? `Energy: ${short.length} room${short.length === 1 ? '' : 's'} short (${short.map((r) => r.name).join(', ')})` : 'Energy: every room has a buffer',
-      detail: `small upgraders while the buffer is under 20K${flow}`,
+      title: under.length
+        ? `Energy: ${under.length} RCL8 room${under.length === 1 ? '' : 's'} under the 15 cap (${under.slice(0, 4).map((r) => r.name).join(', ')}${under.length > 4 ? ', …' : ''})`
+        : 'Energy: every RCL8 room at the cap',
+      detail: budgets.length ? `budgets allow ${allowed.toFixed(0)}/tick in all${flow}` : `no budgets reported yet${flow}`,
       stake,
-      tone: short.length >= 5 ? 'rose' : short.length >= 2 ? 'amber' : 'emerald',
+      tone: stake >= 30 ? 'rose' : stake >= 10 ? 'amber' : 'emerald',
     });
   }
 

@@ -502,8 +502,10 @@ const marketSub = computed(() => {
   }
   if (!m) return '';
   const parts = [];
-  if (m.energySpent) parts.push(`${fmtCompact(m.energySpent)} on energy`);
-  if (m.boostSpent) parts.push(`${fmtCompact(m.boostSpent)} on boosts`);
+  // A window's spend only while that buyer is buying: a stopped one kept
+  // showing its last window ("196.6K on energy" a day after ECO-25).
+  if (m.energySpent && !/^not buying/.test(m.energyBuyStatus || '')) parts.push(`${fmtCompact(m.energySpent)} on energy`);
+  if (m.boostSpent && !/no acceptable order/.test(m.boostBuyStatus || '')) parts.push(`${fmtCompact(m.boostSpent)} on boosts`);
   if (parts.length) return `spent ${parts.join(', ')}`;
   // Not buying: say why (the bot reports the reason), so a silent buyer
   // is visible.

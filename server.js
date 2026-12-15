@@ -6,6 +6,7 @@
 //   GET /api/health
 //   GET /api/stats
 //   GET /api/history
+//   GET /api/layout?room=<name>
 //
 // History recorder: the stats handler only persists a snapshot when something
 // asks for /api/stats, so with no dashboard open the history had gaps of hours
@@ -56,15 +57,17 @@ function startRecorder(stats) {
 // ── Lazy-import each handler (ESM dynamic import) ────────────────────────────
 
 async function loadHandlers() {
-  const [health, stats, history] = await Promise.all([
+  const [health, stats, history, layout] = await Promise.all([
     import('./api/health.js'),
     import('./api/stats.js'),
     import('./api/history.js'),
+    import('./api/layout.js'),
   ]);
   return {
     health:  health.default,
     stats:   stats.default,
     history: history.default,
+    layout:  layout.default,
   };
 }
 
@@ -75,10 +78,11 @@ async function loadHandlers() {
 
 // ── Routes ───────────────────────────────────────────────────────────────────
 
-loadHandlers().then(({ health, stats, history }) => {
+loadHandlers().then(({ health, stats, history, layout }) => {
   app.all('/api/health',    (req, res) => health(req, res));
   app.all('/api/stats',     (req, res) => stats(req, res));
   app.all('/api/history',   (req, res) => history(req, res));
+  app.all('/api/layout',    (req, res) => layout(req, res));
 
   // 404 for any other /api/* route
   app.all('/api/*path', (req, res) => {
@@ -91,6 +95,7 @@ loadHandlers().then(({ health, stats, history }) => {
     console.log(`  ➜   http://localhost:${PORT}/api/health`);
     console.log(`  ➜   http://localhost:${PORT}/api/stats`);
     console.log(`  ➜   http://localhost:${PORT}/api/history`);
+    console.log(`  ➜   http://localhost:${PORT}/api/layout?room=W1N1`);
     console.log('');
     console.log('  Frontend (Vite):  http://localhost:8000');
     console.log('');

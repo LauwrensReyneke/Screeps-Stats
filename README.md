@@ -22,6 +22,10 @@ to **memory segment 0**, stores a history in SQLite, and shows:
   stored energy and its trend, creeps, room CPU, and status. Select a room
   for its detail drawer.
 
+- **Layout:** each room's modular plan as a map (*Changes*: kept, removed
+  and built; *Plan*; *Now*), where its rebuild stands, what moving costs and
+  saves, the CPU pilot, and the console commands to copy.
+
 Your Screeps token never reaches the browser: every Screeps call goes
 through the API functions.
 
@@ -104,6 +108,7 @@ once a minute, and only while the dashboard (or something else) is polling.
 | `GET /api/history?since=<ms>&points=<n>` | global series for the range, folded into about `n` time buckets |
 | `GET /api/history?since=<ms>&points=<n>&scope=rooms` | `{ rooms: { W1N1: [...] } }`, every room in one response |
 | `GET /api/history?room=W1N1&limit=<n>` | legacy: newest raw rows |
+| `GET /api/layout?room=W1N1` | the room's terrain, structures now, modular plan (segment 40) and the rebuild diff; cached (terrain forever, plans 5 min, objects 90 s) |
 | `GET /api/health` | `{ ok: true }` |
 
 `since=0` means all history. Within each bucket:

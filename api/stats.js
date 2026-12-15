@@ -425,6 +425,12 @@ function normalizeRoom(r, fallbackShard) {
         blocked: opt(l.blocked), isolated: opt(l.isolated), internalRamparts: opt(l.internalRamparts),
         recoverEnergy: opt(l.recoverEnergy), recoverCpu: opt(l.recoverCpu),
         cpuBefore: opt(l.cpuBefore), cpuNow: opt(l.cpuNow), crewNow: opt(l.crewNow),
+        bank: opt(l.bank),
+        phases: l.phases && typeof l.phases === 'object' ? Object.fromEntries(Object.entries(l.phases).map(([k, v]) => [k, num(v, 0)])) : null,
+        planStats: l.planStats && typeof l.planStats === 'object' ? {
+          towerMin: opt(l.planStats.towerMin), ramparts: opt(l.planStats.ramparts), labWalk: opt(l.planStats.labWalk),
+          extensions: opt(l.planStats.extensions), moveCost: opt(l.planStats.moveCost), v: opt(l.planStats.v),
+        } : null,
         issues: Array.isArray(l.issues) ? l.issues.map(String) : [],
       };
     })() : null,

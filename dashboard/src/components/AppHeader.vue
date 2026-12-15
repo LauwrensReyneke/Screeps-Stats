@@ -104,7 +104,7 @@ import { computed } from 'vue';
 import { RadioGroup, RadioGroupLabel, RadioGroupOption, Listbox, ListboxButton, ListboxOptions, ListboxOption } from '@headlessui/vue';
 import {
   faLayerGroup, faChevronDown, faCheck, faRotateRight, faCircleHalfStroke, faSun, faMoon,
-  faHouse, faArrowTrendUp, faBolt, faMicrochip,
+  faHouse, faArrowTrendUp, faBolt, faMicrochip, faRulerCombined,
 } from '@fortawesome/free-solid-svg-icons';
 import { themePref, cycleTheme } from '../lib/theme.js';
 import logo from '../assets/screeps.svg';
@@ -125,7 +125,7 @@ const props = defineProps({
 });
 defineEmits(['update:range', 'update:shard', 'update:view', 'refresh']);
 
-const VIEW_ICONS = { overview: faHouse, growth: faArrowTrendUp, economy: faBolt, systems: faMicrochip };
+const VIEW_ICONS = { overview: faHouse, growth: faArrowTrendUp, economy: faBolt, systems: faMicrochip, layout: faRulerCombined };
 const themeLabel = computed(() => ({ system: 'Auto', light: 'Light', dark: 'Dark' }[themePref.value] || 'Auto'));
 const themeIcon = computed(() => ({ system: faCircleHalfStroke, light: faSun, dark: faMoon }[themePref.value] || faCircleHalfStroke));
 

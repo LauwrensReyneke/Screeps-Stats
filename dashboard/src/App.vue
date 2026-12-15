@@ -136,12 +136,16 @@
           </section>
         </template>
 
+        <!-- ── Layout: plans, rebuild stages and costs ───────────────────── -->
+        <template v-else-if="view === 'layout'">
+          <ErrorBoundary><LayoutView class="rise" :rooms="rooms" :layout="data.global?.layout || null" /></ErrorBoundary>
+        </template>
+
         <!-- ── Systems: CPU and every room ───────────────────────────────── -->
         <template v-else>
           <CpuPanel :key="`cpu-${loadedRange}`" class="rise" style="animation-delay: 30ms" :history="history" :data="data" />
           <MemoryPanel class="rise" style="animation-delay: 50ms" :memory="data.global?.memory || null" :overhead="data.cpu?.overhead ?? null" :tick="data.tick || 0" />
           <RoomsTable class="rise" style="animation-delay: 60ms" :rooms="rooms" :roomSeries="roomSeries" @open="openRoom" />
-          <LayoutPanel class="rise" style="animation-delay: 90ms" :rooms="rooms" :layout="data.global?.layout || null" />
         </template>
 
         <p class="pb-2 text-center text-xs text-slate-400">
@@ -179,7 +183,8 @@ import GaugeChart from './components/GaugeChart.vue';
 import MemoryPanel from './components/MemoryPanel.vue';
 import PowerPanel from './components/PowerPanel.vue';
 import ColonisationPanel from './components/ColonisationPanel.vue';
-import LayoutPanel from './components/LayoutPanel.vue';
+import LayoutView from './components/LayoutView.vue';
+import ErrorBoundary from './components/ErrorBoundary.vue';
 import { isDark } from './lib/theme.js';
 import { fmtInt, fmtCompact, fmtDuration, fmtBytes, fmtSigned } from './lib/format.js';
 import { buildAlerts, currentEta, msPerTick, trueCpu, creditBurn, CREDIT_FLOOR } from './lib/derive.js';
@@ -209,6 +214,8 @@ const VIEWS = [
     blurb: 'Where the energy comes from and goes, which rooms run short, remote mining and the colony over time.' },
   { key: 'systems', label: 'Systems', title: 'CPU and rooms',
     blurb: 'CPU against its limit and target, where it goes, and every room in detail.' },
+  { key: 'layout', label: 'Layout', title: 'Room layouts',
+    blurb: 'Each room\'s modular plan, what moving onto it costs, and where its rebuild stands. Pick a room to see the map.' },
 ];
 // The view is in the URL (#growth), so a view can be linked and survives a
 // reload; the remembered one is the fallback.

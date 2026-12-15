@@ -249,6 +249,26 @@ function normalizeStats(raw, fallbackShard) {
   }
 
   // Memory by key, measured every 1,000 ticks (bot lib.report memoryBreakdown).
+  // The colonisation pipeline (bot lib.expansion, EXP-02).
+  if (rawGlobal.expansion && typeof rawGlobal.expansion === 'object') {
+    const x = rawGlobal.expansion;
+    const optNum = (v) => (v === null || v === undefined ? null : num(v, 0));
+    global.expansion = {
+      target: typeof x.target === 'string' ? x.target : null,
+      targets: Array.isArray(x.targets) ? x.targets.filter((t) => typeof t === 'string') : [],
+      freeSlots: num(x.freeSlots, 0),
+      gclEtaTicks: optNum(x.gclEtaTicks),
+      claimLead: num(x.claimLead, 0),
+      claimers: num(x.claimers, 0),
+      colonies: Array.isArray(x.colonies) ? x.colonies.filter((c) => c && typeof c.room === 'string').map((c) => ({
+        room: c.room, rcl: num(c.rcl, 0), progress: optNum(c.progress),
+        seen: optNum(c.seen), spawn: optNum(c.spawn), storage: optNum(c.storage), terminal: optNum(c.terminal),
+        rclAt: c.rclAt && typeof c.rclAt === 'object' ? Object.fromEntries(Object.entries(c.rclAt).map(([k, v]) => [k, num(v, 0)])) : {},
+        couriers: num(c.couriers, 0), sponsor: typeof c.sponsor === 'string' ? c.sponsor : null,
+      })) : [],
+    };
+  }
+
   // The bot's watchdog findings (lib.watchdog, ECO-31): [{ room, code, detail, ticks }].
   if (Array.isArray(rawGlobal.watchdog)) {
     global.watchdog = rawGlobal.watchdog

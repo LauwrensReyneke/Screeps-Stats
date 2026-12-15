@@ -96,7 +96,7 @@
     <div v-if="(chem.satellites || []).length" class="mt-3 flex flex-wrap items-center gap-2 text-xs">
       <span class="font-bold uppercase tracking-wide text-slate-400">Satellites</span>
       <span v-for="s in chem.satellites" :key="s.room" class="rounded-full bg-indigo-50 px-2.5 py-1 font-bold text-indigo-700">
-        {{ s.room }} · making {{ s.step }}<span v-if="s.since && tick" class="font-normal text-indigo-500"> for {{ ticksToText(tick - s.since) }}</span>
+        {{ s.room }}<span v-if="s.line"> (line)</span> · making {{ s.step }}<span v-if="s.since && tick" class="font-normal text-indigo-500"> for {{ ticksToText(tick - s.since) }}</span>
       </span>
     </div>
 
@@ -303,7 +303,7 @@ const labTimeGroups = computed(() => {
   const lt = props.chem && props.chem.labTime;
   if (!lt) return [];
   const groups = [];
-  for (const [key, title] of [['hub', `Hub (${props.chem.hub})`], ['sat', 'Satellites']]) {
+  for (const [key, title] of [['hub', `Hub (${props.chem.hub})`], ['line', `Second line (${props.chem.line || '—'})`], ['sat', 'Satellites']]) {
     const shares = Object.entries(lt[key] || {}).sort((a, b) => b[1] - a[1]);
     if (!shares.length) continue;
     groups.push({

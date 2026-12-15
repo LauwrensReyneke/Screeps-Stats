@@ -181,10 +181,13 @@ function normalizeStats(raw, fallbackShard) {
         ticks: num(c.labTime.ticks, 0),
         hub: Object.fromEntries(Object.entries(c.labTime.hub || {}).map(([k, v]) => [k, num(v, 0)])),
         sat: Object.fromEntries(Object.entries(c.labTime.sat || {}).map(([k, v]) => [k, num(v, 0)])),
+        line: Object.fromEntries(Object.entries(c.labTime.line || {}).map(([k, v]) => [k, num(v, 0)])),
       } : null,
+      // The second G/GH line's room (bot CHEM-26), or null.
+      line: typeof c.line === 'string' ? c.line : null,
       satellites: Array.isArray(c.satellites) ? c.satellites
         .filter((x) => x && typeof x.room === 'string')
-        .map((x) => ({ room: x.room, step: typeof x.step === 'string' ? x.step : null, since: optNum(x.since) })) : [],
+        .map((x) => ({ room: x.room, step: typeof x.step === 'string' ? x.step : null, since: optNum(x.since), line: x.line === true })) : [],
     };
   }
 

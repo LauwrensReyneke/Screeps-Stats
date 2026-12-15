@@ -1,12 +1,14 @@
 <template>
   <Panel title="Layout" :icon="faRulerCombined" :subtitle="subtitle">
     <template #info>
-      Each room is audited against its base plan (the stamp around its anchor) about every 1,500 ticks. It loses score for
-      structures off their stamp tiles, solid structures on the core's walkway, anything short of what its RCL allows,
-      labs no reaction can reach, and long fill walks. The remodel works one room at a time: it removes one misplaced
-      structure, places its replacement on a free stamp tile, and waits until that is built. It only makes a move when
-      the walk from storage gets no longer and the room has the rebuild cost banked above 20K. Storage, terminal,
-      factory, nuker and power spawn are never moved automatically; they are counted as manual.
+      Every room is planned once as a modular base (a Command Center around a stationary queen, a Fast-Filler with two
+      fillers, a 10-lab cluster, extension flowers, and min-cut ramparts that skip borders with our own rooms) and
+      audited against that plan about every 1,500 ticks. The score drops for structures that would have to move, a core
+      that would have to move storage, blocked stationary tiles, structures nothing can reach, and ramparts the plan
+      doesn't need. A rebuild goes idle → staging (banking energy, with neighbours shipping it) → deconstructing ⇄
+      rebuilding (one batch at a time, cheapest first, the hub last) → verified. It never removes the last spawn or
+      drops below two towers, and it empties labs, the hub and storage before removing them. Start and pause rooms
+      from the console: <code>layout.help()</code>.
     </template>
 
     <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -23,20 +25,24 @@
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <span class="text-sm font-bold text-slate-900">
             {{ r.name }} · RCL {{ r.rcl }}
-            <span v-if="r.active" class="ml-1 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-indigo-700">remodelling</span>
+            <span class="ml-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide" :class="STAGE_CLASS[r.stage] || STAGE_CLASS.idle">
+              {{ r.stageLabel }}
+            </span>
           </span>
-          <span v-if="r.layout" class="text-xs text-slate-500 tabular-nums">
-            <span class="text-sm font-extrabold text-slate-900">{{ r.layout.score }}</span>/100 · {{ word(r.layout) }}
+          <span v-if="r.l && r.l.score !== null" class="text-xs text-slate-500 tabular-nums">
+            <span class="text-sm font-extrabold text-slate-900">{{ r.l.score }}</span>/100 · {{ word(r.l) }}
           </span>
-          <span v-else class="text-xs text-slate-400">audit pending</span>
+          <span v-else class="text-xs text-slate-400">{{ r.l && r.l.plan === 'none' ? 'no modular layout fits' : 'planning' }}</span>
         </div>
-        <template v-if="r.layout">
-          <Meter class="mt-1.5" :value="r.layout.score" :max="100" :status="status(r.layout)" :label="`${r.name} layout score`" thin />
+        <template v-if="r.l && r.l.score !== null">
+          <Meter class="mt-1.5" :value="r.l.score" :max="100" :status="status(r.l)" :label="`${r.name} layout score`" thin />
           <p class="mt-1 text-[11px] text-slate-500">{{ r.chips }}</p>
-          <ul v-if="r.layout.issues.length" class="mt-1 space-y-0.5">
-            <li v-for="(i, n) in r.layout.issues.slice(0, 3)" :key="n" class="text-[11px] text-slate-600">· {{ i }}</li>
-          </ul>
         </template>
+        <p v-if="r.l && r.l.note && r.stage !== 'idle'" class="mt-1 text-[11px] text-indigo-700">{{ r.l.note }}</p>
+        <p v-if="r.l && r.l.manual" class="mt-1 text-[11px] text-amber-700">Needs a person: {{ r.l.manual }}</p>
+        <ul v-if="r.l && r.l.issues.length && r.stage === 'idle'" class="mt-1 space-y-0.5">
+          <li v-for="(i, n) in r.l.issues.slice(0, 3)" :key="n" class="text-[11px] text-slate-600">· {{ i }}</li>
+        </ul>
       </li>
     </ul>
   </Panel>
@@ -51,55 +57,67 @@ import Meter from './Meter.vue';
 const props = defineProps({
   rooms: { type: Array, default: () => [] },
   layout: { type: Object, default: null },
-  tick: { type: Number, default: 0 },
 });
 
-// State is never colour alone: word() prints the same verdict.
-const status = (l) => (l.perfect || l.score >= 95 ? 'good' : l.score >= 75 ? 'warning' : 'critical');
-const word = (l) => (l.perfect ? 'perfect' : l.score >= 95 ? 'nearly there' : l.score >= 75 ? 'off-plan' : 'needs work');
+const ACTIVE = { staging: true, deconstructing: true, rebuilding: true };
+const STAGE_CLASS = {
+  idle: 'bg-slate-100 text-slate-600',
+  staging: 'bg-amber-100 text-amber-800',
+  deconstructing: 'bg-rose-100 text-rose-700',
+  rebuilding: 'bg-indigo-100 text-indigo-700',
+  verified: 'bg-emerald-100 text-emerald-700',
+};
 
-const finished = (n) => (n === 1 ? '1 room finished' : `${n} rooms finished`);
+// State is never colour alone: word() prints the same verdict.
+const status = (l) => (l.score >= 95 ? 'good' : l.score >= 70 ? 'warning' : 'critical');
+const word = (l) => (l.score >= 95 ? 'on plan' : l.score >= 70 ? 'off plan' : 'far off plan');
+const k = (n) => `${Math.round((n || 0) / 1000).toLocaleString('en')}K`;
 
 const owned = computed(() => props.rooms.filter((r) => r.owned));
 
 const list = computed(() => owned.value
   .map((r) => {
     const l = r.layout;
-    const chips = l ? [
-      `${l.strays} off-plan`,
-      `${l.blocked} blocking`,
-      l.manual ? `${l.manual} manual` : null,
-      // A room with one or two labs has only its boost lab: no reaction to judge.
-      l.labs && Number(l.labs.split('/')[1]) >= 3 ? `labs ${l.labs} reacting` : null,
-      `fill walk ${l.fill} steps`,
-      l.towerMin !== null ? `towers ${l.towerMin.toLocaleString('en')} min at the walls` : null,
+    const stage = l ? l.stage : 'idle';
+    const chips = l && l.score !== null ? [
+      l.moving ? `${l.moving} to move (${k(l.moveEnergy)} to rebuild)` : 'nothing to move',
+      l.blocked ? `${l.blocked} stationary tile${l.blocked === 1 ? '' : 's'} blocked` : null,
+      l.isolated ? `${l.isolated} unreachable` : null,
+      l.internalRamparts ? `${l.internalRamparts} border ramparts` : null,
+      l.recoverEnergy ? `saves ~${l.recoverEnergy} energy/1K ticks` : null,
+      l.recoverCpu ? `~${l.recoverCpu} CPU (est.)` : null,
     ].filter(Boolean).join(' · ') : '';
-    return { name: r.name, rcl: r.rcl, layout: l, chips, active: props.layout?.active === r.name };
+    const stageLabel = `${stage}${l && l.phase && ACTIVE[stage] ? ` · ${l.phase}` : ''}${l && l.paused ? ' · paused' : ''}`;
+    return { name: r.name, rcl: r.rcl, l, stage, stageLabel, chips, active: !!ACTIVE[stage] };
   })
-  .sort((a, b) => (a.layout ? a.layout.score : 101) - (b.layout ? b.layout.score : 101)));
+  // Active rebuilds first, then worst score.
+  .sort((a, b) => (b.active - a.active) || ((a.l && a.l.score !== null ? a.l.score : 101) - (b.l && b.l.score !== null ? b.l.score : 101))));
 
 const facts = computed(() => {
-  const audited = owned.value.filter((r) => r.layout);
-  const perfect = audited.filter((r) => r.layout.perfect).length;
-  const avg = audited.length ? Math.round(audited.reduce((s, r) => s + r.layout.score, 0) / audited.length) : null;
+  const rooms = owned.value;
+  const ls = rooms.map((r) => r.layout).filter(Boolean);
+  const verified = ls.filter((l) => l.stage === 'verified').length;
+  const active = rooms.filter((r) => r.layout && ACTIVE[r.layout.stage]).map((r) => r.name);
+  const energy = ls.reduce((s, l) => s + (l.stage === 'verified' ? 0 : (l.moveEnergy || 0)), 0);
+  const cpu = ls.reduce((s, l) => s + (l.recoverCpu || 0), 0);
   const L = props.layout;
-  const p = L?.pending;
   return [
-    { label: 'Perfect', value: `${perfect}/${owned.value.length}`, sub: `${audited.length} audited` },
-    { label: 'Average score', value: avg === null ? '—' : String(avg), sub: 'out of 100' },
+    { label: 'Verified', value: `${verified}/${rooms.length}`, sub: `${ls.filter((l) => l.plan === 'ready').length} planned` },
     {
-      label: 'Remodelling', value: L?.off ? 'off' : (L?.active || 'idle'),
-      sub: p ? `moving ${p.n} ${p.type}, ${props.tick ? (props.tick - p.since).toLocaleString('en') : '?'} ticks`
-        : L?.waiting ? `waiting: ${L.waiting}` : L?.off ? 'Memory.layout.off' : 'nothing in progress',
+      label: 'Rebuilding', value: active.length ? active.join(', ') : 'none',
+      sub: L ? `${L.auto ? `auto, ${L.wave} at a time` : 'started by hand'}${L.paused ? ' · ALL PAUSED' : ''}` : '',
     },
-    { label: 'Moved', value: (L?.moves || 0).toLocaleString('en'), sub: finished((L?.done || []).length) },
+    { label: 'Left to rebuild', value: k(energy), sub: 'energy, rooms not yet verified' },
+    { label: 'Recoverable', value: `~${Math.round(cpu * 100) / 100} CPU`, sub: 'hauling, estimate' },
   ];
 });
 
 const subtitle = computed(() => {
   const L = props.layout;
   if (!L) return 'Waiting for the bot to report';
-  if (L.off) return 'Remodel switched off';
-  return L.active ? `Working on ${L.active}` : 'No room needs an automatic move';
+  if (L.planning) return `Planning ${L.planning}`;
+  if (L.paused) return 'All rebuilds paused';
+  const active = owned.value.filter((r) => r.layout && ACTIVE[r.layout.stage]).map((r) => r.name);
+  return active.length ? `Rebuilding ${active.join(', ')}` : 'No rebuild running';
 });
 </script>

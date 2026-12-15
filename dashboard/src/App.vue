@@ -141,7 +141,7 @@
           <CpuPanel :key="`cpu-${loadedRange}`" class="rise" style="animation-delay: 30ms" :history="history" :data="data" />
           <MemoryPanel class="rise" style="animation-delay: 50ms" :memory="data.global?.memory || null" :overhead="data.cpu?.overhead ?? null" :tick="data.tick || 0" />
           <RoomsTable class="rise" style="animation-delay: 60ms" :rooms="rooms" :roomSeries="roomSeries" @open="openRoom" />
-          <LayoutPanel class="rise" style="animation-delay: 90ms" :rooms="rooms" :layout="data.global?.layout || null" :tick="data.tick || 0" />
+          <LayoutPanel class="rise" style="animation-delay: 90ms" :rooms="rooms" :layout="data.global?.layout || null" />
         </template>
 
         <p class="pb-2 text-center text-xs text-slate-400">

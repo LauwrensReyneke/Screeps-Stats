@@ -149,7 +149,8 @@ const facts = computed(() => {
 // ── trends ──────────────────────────────────────────────────────────────────
 // lib.economy: storage plus the terminal above its 5K market reserve.
 const TERMINAL_RESERVE = 5000;
-const DEFICIT_LINE = 20000;
+// lib.budget BANK_TARGET (ECO-30).
+const BANK_TARGET = 10000;
 const usableOf = (p) => (Number(p.storage_energy ?? p.storageEnergy) || 0)
   + Math.max(0, (Number(p.terminal_energy ?? p.terminalEnergy) || 0) - TERMINAL_RESERVE);
 const at = (key) => props.series.map((p) => [p.ts, Number(p[key]) || 0]);
@@ -196,10 +197,10 @@ const smallCharts = computed(() => {
       key: 'usable', label: 'Usable energy', note: 'storage + terminal over its 5K reserve; red where the room was in deficit',
       series: [{ name: 'Usable', data: s.map((p) => [p.ts, Math.round(usableOf(p))]) }],
       options: opts(PALETTE.indigo, {
-        // Up to at least 25K, so the 20K line is always in view.
-        yaxis: { min: 0, max: Math.max(DEFICIT_LINE * 1.25, ...s.map((p) => usableOf(p))), tickAmount: 3,
+        // Up to at least 15K, so the 10K bank target is always in view.
+        yaxis: { min: 0, max: Math.max(BANK_TARGET * 1.5, ...s.map((p) => usableOf(p))), tickAmount: 3,
           labels: { minWidth: 34, formatter: (v) => fmtCompact(v) } },
-        annotations: { xaxis: deficitBands.value, yaxis: [line(DEFICIT_LINE, 'deficit line 20K', PALETTE.rose)] },
+        annotations: { xaxis: deficitBands.value, yaxis: [line(BANK_TARGET, 'bank target 10K', PALETTE.amber)] },
         tooltip: { y: { formatter: (v) => fmtInt(v) } },
       }),
     });
@@ -238,9 +239,10 @@ const gauges = computed(() => {
   if (!r || !r.owned) return [];
   const usable = usableOf(r);
   const out = [{
-    label: 'Usable energy', value: usable, max: DEFICIT_LINE * 2, display: fmtCompact(usable),
-    caption: r.policy === 'deficit' ? 'in deficit · line 20K' : usable < DEFICIT_LINE ? 'under 20K, coping' : 'over the 20K line',
-    status: r.policy === 'deficit' ? 'critical' : usable < DEFICIT_LINE ? 'warning' : 'good',
+    label: 'Usable energy', value: usable, max: BANK_TARGET * 3, display: fmtCompact(usable),
+    caption: r.policy === 'deficit' ? 'in deficit (emergency)'
+      : `${usable < BANK_TARGET ? 'refilling to' : 'over'} the 10K target${r.budget ? ` · ${Number(r.budget.allowance).toFixed(1)}/t allowed` : ''}`,
+    status: r.policy === 'deficit' ? 'critical' : usable < BANK_TARGET ? 'warning' : 'good',
   }];
   const cap = r.rcl >= 8 ? 15 : Math.max(1, r.upgradeWork || 0, r.upgradePerTick || 0);
   const up = Number(r.upgradePerTick) || 0;

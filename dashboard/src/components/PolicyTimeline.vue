@@ -1,10 +1,10 @@
 <template>
   <Panel v-if="rows.length && columns.length > 1" title="Energy policy over time" :icon="faChartGantt" :subtitle="subtitle">
     <template #info>
-      Each room's energy policy across the range, one cell per point. <b>Deficit</b>: storage and terminal under 20K,
-      so the room runs a small upgrader and stops chemistry work until its buffer recovers. Rooms that spend their whole
-      income on upgrading sit near that line by design; one that is in deficit most of the time is short of income
-      (a single source, say), not mismanaged. Rooms are sorted by time in deficit.
+      Each room's energy policy across the range, one cell per point. <b>Deficit</b> is an emergency since
+      2026-12-15 (ECO-30): no bank left and the spawn network under half full. Before then it meant storage and
+      terminal under 20K, and rooms at break-even flipped in and out of it; each room now plans its upgrading from
+      its income to hold a 10K bank. Rooms are sorted by time in deficit.
     </template>
     <div class="overflow-x-auto">
       <div class="min-w-[640px]">

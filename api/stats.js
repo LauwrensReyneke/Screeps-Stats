@@ -369,6 +369,11 @@ function normalizeRoom(r, fallbackShard) {
     towerEnergy:             num(r.towerEnergy, 0),
     policy:                  typeof r.policy === 'string' ? r.policy : null,
     gclFocus:                Boolean(r.gclFocus),
+    // Energy budget (bot lib.budget, ECO-30): what the room may spend upgrading.
+    budget:                  r.budget && typeof r.budget === 'object' ? {
+      allowance: num(r.budget.allowance, 0), income: num(r.budget.income, 0), upkeep: num(r.budget.upkeep, 0),
+      bank: num(r.budget.bank, 0), target: num(r.budget.target, 0), adjust: num(r.budget.adjust, 0),
+    } : null,
     upgradePerTick:          num(r.upgradePerTick, 0),
     // Upgrade boosts: upgrader WORK, how much of it is boosted, compound on hand.
     upgradeWork:             num(r.upgradeWork, 0),

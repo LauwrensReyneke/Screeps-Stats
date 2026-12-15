@@ -6,7 +6,7 @@
       <InfoPopover label="About what limits GCL">
         Each line is something holding the GCL rate back, with a rough amount of controller progress per tick at stake,
         biggest first. <b>Boosts</b>: unboosted upgrader WORK, at GH2O's +0.8 progress per WORK. <b>Energy</b>: rooms
-        whose buffer is under 20K run small upgraders; the stake is how far each sits under an RCL8 controller's 15 a tick.
+        whose budget allows less than an RCL8 controller's 15 a tick; the stake is how far each sits under it.
         <b>CPU</b>: remote mining only starts below its gate. Estimates for ranking, not forecasts.
       </InfoPopover>
     </div>

@@ -269,6 +269,22 @@ function normalizeStats(raw, fallbackShard) {
     };
   }
 
+  // The layout remodel (bot lib.remodel, LAY-02): which room is being moved
+  // onto its plan, and what it is waiting on.
+  if (rawGlobal.layout && typeof rawGlobal.layout === 'object') {
+    const l = rawGlobal.layout;
+    const p = l.pending && typeof l.pending === 'object' ? l.pending : null;
+    global.layout = {
+      off: Boolean(l.off),
+      active: typeof l.active === 'string' ? l.active : null,
+      waiting: typeof l.waiting === 'string' ? l.waiting : null,
+      pending: p && typeof p.room === 'string'
+        ? { room: p.room, type: typeof p.type === 'string' ? p.type : '', n: num(p.n, 0), since: num(p.since, 0) } : null,
+      moves: num(l.moves, 0),
+      done: Array.isArray(l.done) ? l.done.filter((r) => typeof r === 'string') : [],
+    };
+  }
+
   // The bot's watchdog findings (lib.watchdog, ECO-31): [{ room, code, detail, ticks }].
   if (Array.isArray(rawGlobal.watchdog)) {
     global.watchdog = rawGlobal.watchdog
@@ -400,6 +416,15 @@ function normalizeRoom(r, fallbackShard) {
     budget:                  r.budget && typeof r.budget === 'object' ? {
       allowance: num(r.budget.allowance, 0), income: num(r.budget.income, 0), upkeep: num(r.budget.upkeep, 0),
       bank: num(r.budget.bank, 0), target: num(r.budget.target, 0), adjust: num(r.budget.adjust, 0),
+    } : null,
+    // Layout against its plan (bot lib.layout, LAY-01); null until audited.
+    layout:                  r.layout && typeof r.layout === 'object' ? {
+      score: num(r.layout.score, 0), perfect: Boolean(r.layout.perfect),
+      strays: num(r.layout.strays, 0), blocked: num(r.layout.blocked, 0), manual: num(r.layout.manual, 0),
+      lost: num(r.layout.lost, 0), fill: num(r.layout.fill, 0),
+      labs: typeof r.layout.labs === 'string' ? r.layout.labs : '',
+      towerMin: r.layout.towerMin === null || r.layout.towerMin === undefined ? null : num(r.layout.towerMin, 0),
+      issues: Array.isArray(r.layout.issues) ? r.layout.issues.map(String) : [],
     } : null,
     upgradePerTick:          num(r.upgradePerTick, 0),
     // Upgrade boosts: upgrader WORK, how much of it is boosted, compound on hand.

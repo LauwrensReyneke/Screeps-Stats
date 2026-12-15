@@ -1,9 +1,10 @@
 <template>
   <Panel title="Layout" :icon="faRulerCombined" :subtitle="subtitle">
     <template #info>
-      Every room is planned once as a modular base (a Command Center around a stationary queen, a Fast-Filler with two
-      fillers, a 10-lab cluster, extension flowers, and min-cut ramparts that skip borders with our own rooms) and
-      audited against that plan about every 1,500 ticks. The score drops for structures that would have to move, a core
+      Every room is planned once as a modular base (a Command Center around a stationary queen; a Fast-Filler with all
+      three spawns, 16 extensions and four fillers; a 10-lab cluster beside the terminal; extension flowers; min-cut
+      ramparts with towers placed to defend their weakest point) and audited against that plan about every 1,500
+      ticks. The pilot chip compares the room's creep CPU before its rebuild with now. The score drops for structures that would have to move, a core
       that would have to move storage, blocked stationary tiles, structures nothing can reach, and ramparts the plan
       doesn't need. A rebuild goes idle → staging (banking energy, with neighbours shipping it) → deconstructing ⇄
       rebuilding (one batch at a time, cheapest first, the hub last) → verified. It never removes the last spawn or
@@ -86,6 +87,7 @@ const list = computed(() => owned.value
       l.internalRamparts ? `${l.internalRamparts} border ramparts` : null,
       l.recoverEnergy ? `saves ~${l.recoverEnergy} energy/1K ticks` : null,
       l.recoverCpu ? `~${l.recoverCpu} CPU (est.)` : null,
+      l.cpuBefore !== null && l.cpuNow !== null ? `pilot: creep CPU ${l.cpuBefore.toFixed(2)} → ${l.cpuNow.toFixed(2)}${l.crewNow ? ` (crew ${l.crewNow.toFixed(2)})` : ''}` : null,
     ].filter(Boolean).join(' · ') : '';
     const stageLabel = `${stage}${l && l.phase && ACTIVE[stage] ? ` · ${l.phase}` : ''}${l && l.paused ? ' · paused' : ''}`;
     return { name: r.name, rcl: r.rcl, l, stage, stageLabel, chips, active: !!ACTIVE[stage] };

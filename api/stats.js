@@ -424,6 +424,7 @@ function normalizeRoom(r, fallbackShard) {
         score: opt(l.score), moving: opt(l.moving), moveEnergy: opt(l.moveEnergy),
         blocked: opt(l.blocked), isolated: opt(l.isolated), internalRamparts: opt(l.internalRamparts),
         recoverEnergy: opt(l.recoverEnergy), recoverCpu: opt(l.recoverCpu),
+        cpuBefore: opt(l.cpuBefore), cpuNow: opt(l.cpuNow), crewNow: opt(l.crewNow),
         issues: Array.isArray(l.issues) ? l.issues.map(String) : [],
       };
     })() : null,

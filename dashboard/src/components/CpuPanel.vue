@@ -70,6 +70,12 @@
     <template v-else>
       <ApexChart v-if="phaseRows.length" type="bar" :height="Math.max(220, phaseRows.length * 30)" :options="phaseOptions" :series="phaseSeries" />
       <EmptyChart v-else :height="260">No phase data yet.</EmptyChart>
+      <p v-if="phaseRows.length" class="mt-1 text-[11px] text-slate-400">
+        {{ phaseSource === 'bot'
+          ? "CPU a tick, the bot's 100-tick average of every tick."
+          : 'CPU a tick, averaged over the sampled stats ticks (throttled phases land on them unevenly).' }}
+        Stats collection runs once every {{ STATS_EVERY }} ticks, so it is shown spread over them.
+      </p>
     </template>
     </div>
     </Transition>
@@ -222,16 +228,34 @@ const roleHistoryOptions = stableOptions(() => base({
 }));
 
 // ── By phase ───────────────────────────────────────────────────────────────
+// The bot collects stats once every STATS_EVERY ticks (main.js STATS_INTERVAL),
+// and each snapshot is taken on that tick: read off the snapshots, stats
+// collection looked like a 1.5-1.9 CPU phase when it costs ~0.1 a tick.
+const STATS_EVERY = 20;
+const STATS_LABEL = `statsCollect (1 tick in ${STATS_EVERY})`;
+// The bot's every-tick 100-tick averages (CPU-19) when it sends them.
+const botPhases = computed(() => {
+  const p = props.data?.global?.profile?.phases;
+  return p && Object.keys(p).length ? p : null;
+});
+const phaseSource = computed(() => (botPhases.value ? 'bot' : 'sampled'));
 const phaseRows = computed(() => {
   const withPhases = props.history.filter((r) => r.phases && Object.keys(r.phases).length);
   const acc = {};
+  const sampled = {};
   if (withPhases.length) {
-    for (const r of withPhases) for (const [k, v] of Object.entries(r.phases)) acc[k] = (acc[k] || 0) + (Number(v) || 0);
-    for (const k of Object.keys(acc)) acc[k] /= withPhases.length;
+    for (const r of withPhases) for (const [k, v] of Object.entries(r.phases)) sampled[k] = (sampled[k] || 0) + (Number(v) || 0);
+    for (const k of Object.keys(sampled)) sampled[k] /= withPhases.length;
   } else {
-    for (const p of props.data?.phases || []) acc[p.name] = Number(p.duration) || 0;
+    for (const p of props.data?.phases || []) sampled[p.name] = Number(p.duration) || 0;
   }
+  Object.assign(acc, botPhases.value || sampled);
+  // Stats collection is not one of the bot's every-tick phases: take it from
+  // the sampled stats ticks and spread it over the ticks between them.
+  const stats = Number(sampled.statsCollect ?? acc.statsCollect) || 0;
+  delete acc.statsCollect;
   delete acc.total;
+  if (stats > 0) acc[STATS_LABEL] = stats / STATS_EVERY;
   return Object.entries(acc).map(([name, v]) => ({ name, v })).filter((p) => p.v >= 0.005).sort((a, b) => b.v - a.v);
 });
 const phaseSeries = computed(() => [{ name: 'CPU', data: phaseRows.value.map((p) => +p.v.toFixed(3)) }]);

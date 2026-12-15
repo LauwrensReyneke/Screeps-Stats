@@ -73,6 +73,26 @@ export function buildAlerts({ data, history }) {
   if (!data) return alerts;
   const rooms = data.rooms || [];
 
+  // What the bot's watchdog has found (ECO-31): conditions that held past
+  // their grace. Hauling ones already hold an extra lorry for the room.
+  const WATCHDOG_TITLE = {
+    'ground-energy': 'energy on the ground',
+    'storage-link-backed-up': 'storage link backed up',
+    'container-full': 'source container full',
+    'spawn-energy-low': 'spawn energy not refilled',
+    'bank-falling': 'bank falling',
+    'no-upgrader': 'no upgrader',
+    'labs-idle': 'labs idle',
+  };
+  for (const f of data.global?.watchdog || []) {
+    alerts.push({
+      level: f.code === 'bank-falling' || f.code === 'no-upgrader' ? 'critical' : 'warning',
+      title: `${f.room} ${WATCHDOG_TITLE[f.code] || f.code}`,
+      detail: `${f.detail} · for ${Number(f.ticks).toLocaleString('en')} ticks (watchdog)`,
+      room: f.room,
+    });
+  }
+
   for (const room of rooms) {
     if (!room.owned) continue;
     for (const reason of room.distress || []) {

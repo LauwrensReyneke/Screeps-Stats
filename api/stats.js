@@ -249,6 +249,13 @@ function normalizeStats(raw, fallbackShard) {
   }
 
   // Memory by key, measured every 1,000 ticks (bot lib.report memoryBreakdown).
+  // The bot's watchdog findings (lib.watchdog, ECO-31): [{ room, code, detail, ticks }].
+  if (Array.isArray(rawGlobal.watchdog)) {
+    global.watchdog = rawGlobal.watchdog
+      .filter((f) => f && typeof f.room === 'string' && typeof f.code === 'string')
+      .map((f) => ({ room: f.room, code: f.code, detail: typeof f.detail === 'string' ? f.detail : '', ticks: num(f.ticks, 0) }));
+  }
+
   // Creep CPU by role and branch, and phase averages (bot lib.profile, CPU-19).
   if (rawGlobal.profile && typeof rawGlobal.profile === 'object') {
     const pr = rawGlobal.profile;

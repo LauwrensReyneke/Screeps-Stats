@@ -249,6 +249,20 @@ function normalizeStats(raw, fallbackShard) {
   }
 
   // Memory by key, measured every 1,000 ticks (bot lib.report memoryBreakdown).
+  // Creep CPU by role and branch, and phase averages (bot lib.profile, CPU-19).
+  if (rawGlobal.profile && typeof rawGlobal.profile === 'object') {
+    const pr = rawGlobal.profile;
+    global.profile = {
+      ticks: num(pr.ticks, 0),
+      phases: Object.fromEntries(Object.entries(pr.phases || {}).map(([k, v]) => [k, num(v, 0)])),
+      top: Array.isArray(pr.top) ? pr.top.filter((x) => x && typeof x.key === 'string')
+        .map((x) => ({ key: x.key, perTick: num(x.perTick, 0), perRun: num(x.perRun, 0), runs: num(x.runs, 0) })) : [],
+      lorryRooms: Object.fromEntries(Object.entries(pr.lorryRooms || {}).map(([room, rows]) => [room,
+        (Array.isArray(rows) ? rows : []).filter((x) => x && typeof x.label === 'string')
+          .map((x) => ({ label: x.label, share: num(x.share, 0), perRun: num(x.perRun, 0) }))])),
+    };
+  }
+
   if (rawGlobal.memory && typeof rawGlobal.memory === 'object' && Array.isArray(rawGlobal.memory.keys)) {
     const m = rawGlobal.memory;
     global.memory = {

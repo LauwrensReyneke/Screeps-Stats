@@ -17,6 +17,10 @@
 import 'dotenv/config';
 import express from 'express';
 
+// Game actions (api/action.js) run only on this local server, not on a
+// deployed copy unless it sets GAME_ACTIONS_KEY.
+process.env.SCREEPS_STATS_LOCAL = '1';
+
 const app = express();
 const PORT = process.env.PORT || 8080;
 const STATS_POLL_MS = process.env.STATS_POLL_MS === undefined ? 120_000 : Number(process.env.STATS_POLL_MS);
@@ -57,17 +61,19 @@ function startRecorder(stats) {
 // ── Lazy-import each handler (ESM dynamic import) ────────────────────────────
 
 async function loadHandlers() {
-  const [health, stats, history, layout] = await Promise.all([
+  const [health, stats, history, layout, action] = await Promise.all([
     import('./api/health.js'),
     import('./api/stats.js'),
     import('./api/history.js'),
     import('./api/layout.js'),
+    import('./api/action.js'),
   ]);
   return {
     health:  health.default,
     stats:   stats.default,
     history: history.default,
     layout:  layout.default,
+    action:  action.default,
   };
 }
 
@@ -78,24 +84,36 @@ async function loadHandlers() {
 
 // ── Routes ───────────────────────────────────────────────────────────────────
 
-loadHandlers().then(({ health, stats, history, layout }) => {
+loadHandlers().then(({ health, stats, history, layout, action }) => {
+  app.use(express.json({ limit: '4kb' }));
   app.all('/api/health',    (req, res) => health(req, res));
   app.all('/api/stats',     (req, res) => stats(req, res));
   app.all('/api/history',   (req, res) => history(req, res));
   app.all('/api/layout',    (req, res) => layout(req, res));
+  app.all('/api/action',    (req, res) => action(req, res));
 
   // 404 for any other /api/* route
   app.all('/api/*path', (req, res) => {
     res.status(404).json({ error: `No handler for ${req.method} ${req.path}` });
   });
 
-  app.listen(PORT, () => {
+  // Express 5 hands a failed listen to this callback instead of throwing:
+  // without the check, a port still held by an old server printed the banner
+  // below and left this one running, not listening, with the old code
+  // answering every request.
+  app.listen(PORT, (err) => {
+    if (err) {
+      console.error(`\n  ✖  Port ${PORT} is in use (${err.code || err.message}). Another API server is still running:`);
+      console.error(`     lsof -nP -iTCP:${PORT} -sTCP:LISTEN   then stop that process, or run with PORT=8081.\n`);
+      process.exit(1);
+    }
     console.log('');
     console.log('  🤖  Screeps Stats — local API server');
     console.log(`  ➜   http://localhost:${PORT}/api/health`);
     console.log(`  ➜   http://localhost:${PORT}/api/stats`);
     console.log(`  ➜   http://localhost:${PORT}/api/history`);
     console.log(`  ➜   http://localhost:${PORT}/api/layout?room=W1N1`);
+    console.log(`  ➜   http://localhost:${PORT}/api/action  (POST: start/pause/resume/stop a room's rebuild)`);
     console.log('');
     console.log('  Frontend (Vite):  http://localhost:8000');
     console.log('');

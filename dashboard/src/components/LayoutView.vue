@@ -9,6 +9,12 @@
           <dd class="text-[11px] text-slate-500">{{ f.sub }}</dd>
         </div>
       </dl>
+      <div v-if="actionsOn && anyActive" class="mt-3 flex justify-end">
+        <button type="button" class="rounded-md bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-200 disabled:opacity-50"
+          :disabled="!!sending" @click="send(layoutGlobalPaused ? 'resumeAll' : 'pauseAll')">
+          {{ layoutGlobalPaused ? 'Resume all rebuilds' : 'Pause all rebuilds' }}
+        </button>
+      </div>
       <p v-if="!hasSummaries" class="mt-3 text-xs text-amber-700">
         No layout data in the stats frame yet: the bot reports it once each room is planned. If this persists, restart the
         dashboard's API server (<code>npm run dev</code>) so it runs the current code.
@@ -99,8 +105,31 @@
                 <li v-for="(i, n) in sel.l.issues" :key="n" class="text-[11px] text-slate-600">· {{ i }}</li>
               </ul>
             </div>
-            <div>
-              <div class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Console</div>
+            <!-- Actions: sent to the game through the local API server -->
+            <div v-if="actionsOn" class="space-y-2">
+              <div class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Actions</div>
+              <template v-if="confirming">
+                <div class="rounded-lg bg-amber-50 p-2.5 text-[11px] text-amber-900 ring-1 ring-amber-200">
+                  <p class="font-bold">{{ confirming.title }}</p>
+                  <p class="mt-1">{{ confirming.text }}</p>
+                  <div class="mt-2 flex gap-2">
+                    <button type="button" class="rounded-md bg-amber-600 px-3 py-1 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50"
+                      :disabled="!!sending" @click="send(confirming.action, sel.name)">{{ confirming.yes }}</button>
+                    <button type="button" class="rounded-md bg-white px-3 py-1 text-xs font-bold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+                      @click="confirming = null">Cancel</button>
+                  </div>
+                </div>
+              </template>
+              <div v-else class="flex flex-wrap gap-2">
+                <button v-for="b in buttons" :key="b.action" type="button" :disabled="!!sending"
+                  class="rounded-md px-3 py-1.5 text-xs font-bold disabled:opacity-50"
+                  :class="b.primary ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
+                  :title="b.what" @click="b.confirm ? (confirming = b.confirm) : send(b.action, sel.name)">{{ b.label }}</button>
+              </div>
+              <p v-if="actionMsg" class="text-[11px]" :class="actionMsg.error ? 'text-rose-600' : 'text-emerald-700'">{{ actionMsg.text }}</p>
+            </div>
+            <details :open="!actionsOn">
+              <summary class="cursor-pointer text-[11px] font-bold uppercase tracking-wide text-slate-400">Console commands</summary>
               <ul class="mt-1 space-y-1">
                 <li v-for="c in commands" :key="c.cmd">
                   <button type="button" class="group flex w-full items-center justify-between gap-2 rounded-md bg-slate-100 px-2 py-1 text-left font-mono text-[11px] text-slate-800 hover:bg-slate-200"
@@ -111,7 +140,7 @@
                   <span class="text-[10px] text-slate-400">{{ c.what }}</span>
                 </li>
               </ul>
-            </div>
+            </details>
           </aside>
         </div>
       </section>
@@ -128,6 +157,7 @@ const props = defineProps({
   rooms: { type: Array, default: () => [] },
   layout: { type: Object, default: null },
 });
+const emit = defineEmits(['refresh']);
 
 const STEPS = [
   { key: 'planned', label: 'Planned' },
@@ -330,6 +360,86 @@ const commands = computed(() => {
   out.push({ cmd: 'layout.status()', what: 'every room\'s stage in the console' });
   return out;
 });
+
+// ── Actions (api/action.js): the bot's own console commands, sent for you ──
+const actionsOn = ref(false);
+fetch('/api/action').then((r) => r.json()).then((j) => { actionsOn.value = !!j.enabled; }).catch(() => { actionsOn.value = false; });
+const anyActive = computed(() => view.value.some((r) => r.step === 'banking' || r.step === 'moving'));
+const layoutGlobalPaused = computed(() => !!props.layout?.paused);
+const confirming = ref(null);
+const sending = ref('');
+const actionMsg = ref(null);
+watch(selected, () => { confirming.value = null; actionMsg.value = null; });
+
+const buttons = computed(() => {
+  const s = sel.value;
+  if (!s) return [];
+  const l = s.l || {};
+  const out = [];
+  if (s.step === 'planned') {
+    const move = l.moveEnergy ?? l.planStats?.moveCost ?? 0;
+    const bank = Math.max(60000, Math.min(250000, 30000 + Math.round(move / 4)));
+    out.push({
+      action: 'start', label: 'Start migration', primary: true, what: 'bank energy, then move batch by batch',
+      confirm: {
+        action: 'start', yes: `Yes, start ${s.name}`,
+        title: `Start moving ${s.name} onto its plan?`,
+        text: `It first banks about ${k(bank)} energy (neighbours ship it), then removes ${l.moving ?? 'the misplaced'} structures in batches and rebuilds them on the plan: about ${k(move)} energy in all. ` +
+          'Nothing is removed with hostiles about, the last spawn stays, and towers never drop below two. You can pause at any point.',
+      },
+    });
+  }
+  if (s.step === 'banking' || s.step === 'moving') {
+    out.push(l.paused
+      ? { action: 'resume', label: 'Resume', primary: true, what: 'carry on where it stopped' }
+      : { action: 'pause', label: 'Pause', what: 'stop removing; nothing is undone' });
+  }
+  if (s.step === 'banking') {
+    out.push({
+      action: 'stop', label: 'Stop', what: 'back to planned; nothing has been removed yet',
+      confirm: { action: 'stop', yes: `Yes, stop ${s.name}`, title: `Stop ${s.name}'s rebuild?`, text: 'It goes back to planned. Nothing has been removed yet, so nothing is lost.' },
+    });
+  }
+  if (s.step !== 'waiting') out.push({ action: 'preview', label: 'Show plan in game', what: 'draws the plan in the room for 100 ticks, and prints it in the console' });
+  return out;
+});
+
+const EXPECT = { start: ['banking', 'moving'], stop: ['planned'], pause: null, resume: null };
+let confirmTimer = null;
+async function send(action, room) {
+  sending.value = action;
+  actionMsg.value = null;
+  try {
+    const r = await fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, room }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    confirming.value = null;
+    actionMsg.value = { text: action === 'preview'
+      ? `Sent. Open ${room} in the game: the plan is drawn for 100 ticks.`
+      : `Sent ${j.sent}. The bot acts on its next tick; this page updates within a minute or two.` };
+    // Pull fresh stats until the bot reports the change (or five tries).
+    clearInterval(confirmTimer);
+    let tries = 0;
+    const want = EXPECT[action];
+    confirmTimer = setInterval(() => {
+      tries++;
+      const now = view.value.find((x) => x.name === room);
+      const done = want ? now && want.includes(now.step) : tries >= 2;
+      if (done || tries > 5) {
+        clearInterval(confirmTimer);
+        if (done && want) actionMsg.value = { text: `${room}: ${now.stepLabel}. The bot confirmed it.` };
+        return;
+      }
+      emit('refresh');
+    }, 30_000);
+    emit('refresh');
+  } catch (e) {
+    actionMsg.value = { error: true, text: `Not sent: ${e.message}` };
+  } finally {
+    sending.value = '';
+  }
+}
+onUnmounted(() => clearInterval(confirmTimer));
 
 const copied = ref('');
 async function copy(text) {

@@ -138,7 +138,7 @@
 
         <!-- ── Layout: plans, rebuild stages and costs ───────────────────── -->
         <template v-else-if="view === 'layout'">
-          <ErrorBoundary><LayoutView class="rise" :rooms="rooms" :layout="data.global?.layout || null" /></ErrorBoundary>
+          <ErrorBoundary><LayoutView class="rise" :rooms="rooms" :layout="data.global?.layout || null" @refresh="fetchStats(true)" /></ErrorBoundary>
         </template>
 
         <!-- ── Systems: CPU and every room ───────────────────────────────── -->
@@ -258,9 +258,10 @@ async function getJson(url) {
   return body;
 }
 
-async function fetchStats() {
+async function fetchStats(force = false) {
   try {
-    data.value = await getJson('/api/stats');
+    // force: past the API's one-minute cache (after a game action, to see it land).
+    data.value = await getJson(force === true ? '/api/stats?force=1' : '/api/stats');
     lastUpdated.value = Date.now();
     status.value = 'ok';
     errorMessage.value = '';

@@ -24,7 +24,8 @@ to **memory segment 0**, stores a history in SQLite, and shows:
 
 - **Layout:** each room's modular plan as a map (*Changes*: kept, removed
   and built; *Plan*; *Now*), where its rebuild stands, what moving costs and
-  saves, the CPU pilot, and the console commands to copy.
+  saves, the CPU pilot, and buttons to start, pause, resume or stop a room's
+  rebuild and to show its plan in the game.
 
 Your Screeps token never reaches the browser: every Screeps call goes
 through the API functions.
@@ -109,6 +110,8 @@ once a minute, and only while the dashboard (or something else) is polling.
 | `GET /api/history?since=<ms>&points=<n>&scope=rooms` | `{ rooms: { W1N1: [...] } }`, every room in one response |
 | `GET /api/history?room=W1N1&limit=<n>` | legacy: newest raw rows |
 | `GET /api/layout?room=W1N1` | the room's terrain, structures now, modular plan (segment 40) and the rebuild diff; cached (terrain forever, plans 5 min, objects 90 s) |
+| `GET /api/action` | `{ enabled }`: whether game actions work from here |
+| `POST /api/action` `{ action, room }` | runs one fixed command in the game through the Screeps console API: `start`, `pause`, `resume`, `stop`, `preview` (a room), `pauseAll`, `resumeAll` |
 | `GET /api/health` | `{ ok: true }` |
 
 `since=0` means all history. Within each bucket:
@@ -116,6 +119,20 @@ once a minute, and only while the dashboard (or something else) is polling.
 - gauges (CPU, energy, creeps) are averaged;
 - levels and counters (tick, GCL, RCL, credits) take the bucket's last value;
 - per-role CPU and phases are averaged per key.
+
+### Game actions
+
+The Layout view's buttons call `POST /api/action`, which sends the bot's own
+`layout.*` console command; the bot's safety gates still decide what happens.
+Only the fixed actions above are sent, with a validated room name. They need
+a token with the console permission, and they are on only:
+
+- on the local server (`npm run dev`), for requests from this machine, as
+  JSON, from a localhost page: so neither the network nor another website can
+  start a rebuild;
+- on a deployment, if `GAME_ACTIONS_KEY` is set and the request carries it in
+  an `X-Actions-Key` header. Without it, the view shows the console commands
+  to copy instead.
 
 ---
 

@@ -1,5 +1,5 @@
 <template>
-  <header class="sticky top-0 z-20 border-b border-slate-200/70 bg-white/80 backdrop-blur-xl">
+  <header class="sticky top-0 z-40 border-b border-slate-200/70 bg-white/95 backdrop-blur-xl">
     <div class="mx-auto flex w-full max-w-[1400px] flex-wrap items-center justify-between gap-3 px-4 pt-3 sm:px-6">
       <div class="flex items-center gap-3">
         <div class="flex h-9 items-center rounded-xl bg-ink px-2.5 shadow-sm">

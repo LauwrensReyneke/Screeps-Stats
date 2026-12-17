@@ -60,7 +60,7 @@ const visible = computed(() => (expanded.value ? props.alerts : props.alerts.sli
 const filler = computed(() => ({ xl: (3 - (visible.value.length % 3)) % 3, md: visible.value.length % 2 }));
 const counts = computed(() => props.alerts.reduce((c, a) => { c[a.level] = (c[a.level] || 0) + 1; return c; }, {}));
 
-const VIEW_LABEL = { growth: 'Growth', economy: 'Economy', systems: 'Systems', rooms: 'Rooms', layout: 'Layout', waste: 'Waste' };
+const VIEW_LABEL = { growth: 'Growth', economy: 'Economy', systems: 'Systems', rooms: 'Rooms', layout: 'Layout', waste: 'Waste', controls: 'Controls' };
 
 const actionable = computed(() => (counts.value.critical || 0) + (counts.value.warning || 0));
 const headline = computed(() => {

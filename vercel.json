@@ -26,7 +26,8 @@
     },
     "api/action.js": {
       "runtime": "@vercel/node",
-      "maxDuration": 15
+      "maxDuration": 15,
+      "includeFiles": "dashboard/src/lib/**"
     },
     "api/health.js": {
       "runtime": "@vercel/node"

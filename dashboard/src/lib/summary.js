@@ -8,6 +8,7 @@ import { roomHealth, worst, STATUS_WORD } from './health.js';
 import { cpuStatus, bucketStatus, creditsStatus, energyStatus, wasteStatus, isShort, underCapRooms } from './status.js';
 import { wasteReport } from './waste.js';
 import { migrationReport } from './migration.js';
+import { suggestions, command } from './strategy.js';
 
 const r1 = (v) => (Number.isFinite(v) ? Math.round(v * 10) / 10 : null);
 const r2 = (v) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : null);
@@ -110,7 +111,7 @@ export function buildSummary({ data, history = [], roomSeries = {}, range = '', 
   }
 
   const share = waste.energy.potential ? waste.energy.lost / waste.energy.potential : null;
-  return {
+  const out = {
     generatedAt: new Date(now).toISOString(),
     tick: d.tick || 0,
     range,
@@ -156,6 +157,19 @@ export function buildSummary({ data, history = [], roomSeries = {}, range = '', 
     },
     rooms: roomRows,
   };
+
+  // The bot's strategy settings (OPS-01) and the changes the state calls for,
+  // each with the console command and the /api/action body that applies it.
+  const st = d.global?.strategy || null;
+  out.strategy = st ? { values: st.values, changed: st.changed, preset: st.preset, last: st.last } : null;
+  out.suggestions = suggestions(out, st?.values || null).map((x) => ({
+    level: x.level, title: x.title, why: x.why,
+    changes: x.changes.map((c) => ({ setting: c.key, from: c.from, to: c.to })),
+    command: command(x.apply),
+    action: x.apply.preset ? { action: 'preset', name: x.apply.preset } : { action: 'set', key: Object.keys(x.apply.set)[0], value: Object.values(x.apply.set)[0] },
+  }));
+  for (const x of out.suggestions) if (x.level !== 'info') out.next.push(`CHANGE: ${x.title}: ${x.why} (${x.command})`);
+  return out;
 }
 
 const compact = (n) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n || 0);
@@ -183,6 +197,14 @@ export function summaryText(s) {
   lines.push(`- Credits ${compact(v.credits.value)}${v.credits.perDay !== null ? `, ${v.credits.perDay >= 0 ? '+' : ''}${compact(v.credits.perDay)}/day` : ''}${v.credits.daysToReserve !== null ? `, ${compact(v.credits.reserve)} reserve in ${v.credits.daysToReserve}d` : ''}`);
   const m = s.migration;
   lines.push(`- Migration ${m.done}/${m.rooms} done, ${m.structuresLeft} structures and ${Math.round(m.energyLeft / 1000)}K energy left${m.active.length ? `; ${m.active.map((a) => `${a.name} ${a.step}${a.phase ? `/${a.phase}` : ''} ${a.left ?? '?'} left${a.stalled ? ' STALLED' : ''}`).join(', ')}` : ''}`);
+  if (s.strategy) {
+    lines.push(`- Settings: ${s.strategy.changed.length ? s.strategy.changed.map((k) => `${k}=${JSON.stringify(s.strategy.values[k])}`).join(', ') : 'all defaults'}${s.strategy.preset ? ` (preset ${s.strategy.preset})` : ''}`);
+  }
+  if (s.suggestions?.length) {
+    lines.push('');
+    lines.push('SUGGESTED SETTING CHANGES (POST /api/action with the body shown):');
+    for (const x of s.suggestions) lines.push(`- [${x.level}] ${x.title}: ${x.why} -> ${JSON.stringify(x.action)}`);
+  }
   lines.push('');
   lines.push('ROOMS (worst first):');
   for (const r of s.rooms) {

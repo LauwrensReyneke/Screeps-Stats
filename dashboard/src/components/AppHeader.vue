@@ -116,7 +116,7 @@ import { computed } from 'vue';
 import { RadioGroup, RadioGroupLabel, RadioGroupOption, Listbox, ListboxButton, ListboxOptions, ListboxOption } from '@headlessui/vue';
 import {
   faLayerGroup, faChevronDown, faCheck, faRotateRight, faCircleHalfStroke, faSun, faMoon,
-  faHouse, faArrowTrendUp, faBolt, faMicrochip, faRulerCombined, faTableCells, faFire,
+  faHouse, faArrowTrendUp, faBolt, faMicrochip, faRulerCombined, faTableCells, faFire, faSliders,
 } from '@fortawesome/free-solid-svg-icons';
 import { themePref, cycleTheme } from '../lib/theme.js';
 import logo from '../assets/screeps.svg';
@@ -137,7 +137,7 @@ const props = defineProps({
 });
 defineEmits(['update:range', 'update:shard', 'update:view', 'refresh']);
 
-const VIEW_ICONS = { overview: faHouse, rooms: faTableCells, waste: faFire, growth: faArrowTrendUp, economy: faBolt, systems: faMicrochip, layout: faRulerCombined };
+const VIEW_ICONS = { overview: faHouse, rooms: faTableCells, waste: faFire, controls: faSliders, growth: faArrowTrendUp, economy: faBolt, systems: faMicrochip, layout: faRulerCombined };
 // Only states worth a glance get a dot.
 const DOT = { warning: 'bg-amber-500', critical: 'bg-rose-500' };
 const STATE_WORD = { warning: 'needs watching', critical: 'needs action' };

@@ -35,6 +35,17 @@ to **memory segment 0**, stores a history in SQLite, and shows:
   role or phase over the range: which one made a spike.
 - **Growth** and **Economy:** GCL and the boost chain; where the energy comes
   from and goes, remote mining, credits and the colony over time.
+- **Controls:** the bot's strategy settings (bot `lib.strategy`, OPS-01):
+  **suggested now** (the changes the colony's state calls for, each with
+  its reason in numbers: CPU over its limit, credits running toward the
+  reserve, rooms short of a buffer, RCL8 rooms held under the cap, a free
+  GCL slot with claims off); **presets** (Save CPU, Push GCL, Bank energy,
+  Save credits, Defaults) showing what each changes; **every setting** by
+  area (CPU target, remote mining, pixels, bank per room, boost stock target,
+  market buying, credit reserve, buy energy above, claims, automatic rebuilds
+  and their wave) with its value and default; and the **recent changes**.
+  Each change shows exactly what it does and the console command before it
+  is sent; on a server where actions are off, it gives the command to copy.
 - **Layout:** the **migration** onto modular plans across all rooms: one
   block per room coloured by its step (planned, banking, moving, done), the
   rooms rebuilding now with their rate, ETA and whether they have stalled (no
@@ -84,6 +95,7 @@ Browser ──► /api/stats   ──► Screeps API (memory segment 0)
 │           ├── waste.js          # energy and CPU lost, by cause and room
 │           ├── migration.js      # the rebuild onto modular plans: steps, what is left, stalls
 │           ├── status.js         # the OK / Watch / Act rules, shared with /api/summary
+│           ├── strategy.js       # the bot's settings, presets, checks and suggestions (OPS-01)
 │           ├── summary.js        # /api/summary: the colony as one object, and as text
 │           ├── format.js         # number and time formatting
 │           └── prefs.js          # UI preferences in localStorage
@@ -144,6 +156,9 @@ once a minute, and only while the dashboard (or something else) is polling.
 | `GET /api/layout?room=W1N1` | the room's terrain, structures now, modular plan (segment 40) and the rebuild diff; cached (terrain forever, plans 5 min, objects 90 s) |
 | `GET /api/action` | `{ enabled }`: whether game actions work from here |
 | `POST /api/action` `{ action, room }` | runs one fixed command in the game through the Screeps console API: `start`, `pause`, `resume`, `stop`, `preview` (a room), `pauseAll`, `resumeAll` |
+| `POST /api/action` `{ action: 'set', key, value }` | a strategy setting (`strategy.set`); the key from the list in `dashboard/src/lib/strategy.js`, the value checked against its type and range |
+| `POST /api/action` `{ action: 'preset', name }` / `{ action: 'reset', key? }` | a preset, or a setting (or all) back to its default |
+| `GET /api/action?log=1` | whether actions are on here, and the last commands sent (kept in SQLite) |
 | `GET /api/summary?range=6h` | the colony in one object for an agent: verdict and state by area, what to look at first, alerts, vitals, what limits GCL, waste, the migration, every room; `range` is `1h`, `6h` (default), `24h`, `7d` or `30d` |
 | `GET /api/summary?format=text` | the same as plain text, look-at-first on top |
 | `GET /api/health` | `{ ok: true }` |

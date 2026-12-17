@@ -128,6 +128,11 @@
           <WasteView :data="{ ...data, rooms }" :history="history" :avgCpu="avgCpu" :tickMs="tickMs" :rangeKey="loadedRange || ''" @open-room="openRoom" />
         </template>
 
+        <!-- ── Controls: the bot's strategy settings ────────────────────── -->
+        <template v-else-if="view === 'controls'">
+          <ErrorBoundary><ControlsView :data="{ ...data, rooms }" :summary="colonySummary" @refresh="fetchStats(true)" /></ErrorBoundary>
+        </template>
+
         <!-- ── Layout: plans, rebuild stages and costs ───────────────────── -->
         <template v-else-if="view === 'layout'">
           <ErrorBoundary><MigrationTracker class="rise" style="animation-delay: 30ms" :report="migration" @open="(n) => (layoutFocus = { name: n })" /></ErrorBoundary>
@@ -173,6 +178,7 @@ import RoomMatrix from './components/RoomMatrix.vue';
 import RoomTimeline from './components/RoomTimeline.vue';
 import CpuHeatmap from './components/CpuHeatmap.vue';
 import MigrationTracker from './components/MigrationTracker.vue';
+import ControlsView from './components/ControlsView.vue';
 import AlertsPanel from './components/AlertsPanel.vue';
 import CpuPanel from './components/CpuPanel.vue';
 import ColonyPanel from './components/ColonyPanel.vue';
@@ -199,6 +205,8 @@ import { buildAlerts, currentEta, etaTrend, msPerTick, trueCpu, creditBurn, limi
 import { roomHealth, worst } from './lib/health.js';
 import { wasteReport } from './lib/waste.js';
 import { migrationReport } from './lib/migration.js';
+import { buildSummary } from './lib/summary.js';
+import { suggestions } from './lib/strategy.js';
 import {
   cpuStatus, bucketStatus, creditsStatus, energyStatus as energyStatusOf, wasteStatus as wasteStatusOf, isShort, underCapRooms,
 } from './lib/status.js';
@@ -232,6 +240,8 @@ const VIEWS = [
     blurb: 'What the colony loses in energy and CPU, to what and where, and whether it is shrinking.' },
   { key: 'systems', label: 'Systems', title: 'CPU and memory',
     blurb: 'CPU against its limit and target, where it goes, and what Memory costs.' },
+  { key: 'controls', label: 'Controls', title: 'Strategy controls',
+    blurb: 'The bot\'s settings: what the colony\'s state calls for, presets, and every lever with its default. Nothing changes until you apply it.' },
   { key: 'layout', label: 'Layout', title: 'Room layouts',
     blurb: 'Each room\'s modular plan, what moving onto it costs, and where its rebuild stands. Pick a room to see the map.' },
 ];
@@ -700,6 +710,11 @@ const marketSub = computed(() => {
   return /^not buying/.test(m.energyBuyStatus) ? m.energyBuyStatus : `not buying: ${m.energyBuyStatus}`;
 });
 
+// The colony as /api/summary sees it, and the setting changes it calls for
+// (OPS-01): the Controls view and its tab read these.
+const colonySummary = computed(() => (data.value ? buildSummary({ data: { ...data.value, rooms: rooms.value }, history: history.value, roomSeries: roomSeries.value, range: range.value, now: now.value }) : null));
+const advice = computed(() => suggestions(colonySummary.value, data.value?.global?.strategy?.values || null));
+
 // The migration onto modular plans (LAY-05): where each room stands.
 const migration = computed(() => migrationReport(data.value ? { ...data.value, rooms: rooms.value } : null, roomSeries.value, now.value));
 const layoutFocus = ref(null);
@@ -815,6 +830,10 @@ const tabStatus = computed(() => {
     systems: { level: worst(cpuMeter.value.status, bucketMeter.value.status) },
     waste: { level: wasteStatus.value === 'neutral' ? 'good' : wasteStatus.value },
     layout: { level: migration.value.alerts.reduce((l, a) => worst(l, a.level === 'info' ? 'good' : a.level), 'good') },
+    controls: {
+      count: advice.value.filter((a) => a.level !== 'info').length || null,
+      level: advice.value.reduce((l, a) => worst(l, a.level === 'info' ? 'good' : a.level), 'good'),
+    },
   };
 });
 

@@ -115,6 +115,21 @@ function applySchema(db) {
   // v3: colony metrics over time (boosts, chemistry, deficit, energy, remote).
   ensureColumn(db, 'snapshots', "metrics_json TEXT NOT NULL DEFAULT '{}'");
 
+  // v5: what the dashboard changed in the game, and when (api/action), so a
+  // change can be set beside what followed it.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS actions (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      ts         INTEGER NOT NULL,
+      action     TEXT    NOT NULL,
+      args_json  TEXT    NOT NULL DEFAULT '{}',
+      expression TEXT    NOT NULL,
+      ok         INTEGER NOT NULL DEFAULT 1,
+      error      TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_actions_ts ON actions(ts);
+  `);
+
   // v4: each room's rebuild onto its modular plan (bot lib.rebuild, LAY-05):
   // its stage and phase, what is left to move and its energy, so the
   // migration can be followed and a stalled one seen.
@@ -559,6 +574,24 @@ export async function queryRoomsRange({ since = 0, until = Date.now(), points = 
     rooms[name] = fold(list, bucketMs, ROOM_AVG, ROOM_LAST, [['roles_json', 'roles'], ['distress_json', 'distress']]);
   }
   return { bucketMs, rooms };
+}
+
+/** Record one game action the dashboard sent (or tried to). */
+export async function logAction({ action, args = {}, expression, ok = true, error = null }) {
+  const db = await openDb();
+  db.prepare('INSERT INTO actions (ts, action, args_json, expression, ok, error) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(Date.now(), action, JSON.stringify(args), expression, ok ? 1 : 0, error);
+  db.close();
+  if (isVercel()) await uploadBlob();
+}
+
+/** The newest game actions first. */
+export async function queryActions({ limit = 50, since = 0 } = {}) {
+  const db = await openDb();
+  const rows = db.prepare('SELECT ts, action, args_json, expression, ok, error FROM actions WHERE ts >= ? ORDER BY ts DESC LIMIT ?')
+    .all(since, Math.min(500, limit));
+  db.close();
+  return rows.map((r) => ({ ts: r.ts, action: r.action, args: safeJson(r.args_json, {}), expression: r.expression, ok: !!r.ok, error: r.error }));
 }
 
 export async function queryLatestSnapshot() {

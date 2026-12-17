@@ -294,10 +294,29 @@ function normalizeStats(raw, fallbackShard) {
       ticks: num(pr.ticks, 0),
       phases: Object.fromEntries(Object.entries(pr.phases || {}).map(([k, v]) => [k, num(v, 0)])),
       top: Array.isArray(pr.top) ? pr.top.filter((x) => x && typeof x.key === 'string')
-        .map((x) => ({ key: x.key, perTick: num(x.perTick, 0), perRun: num(x.perRun, 0), runs: num(x.runs, 0) })) : [],
+        .map((x) => ({ key: x.key, perTick: num(x.perTick, 0), perRun: num(x.perRun, 0), runs: num(x.runs, 0),
+          intentsPerRun: num(x.intentsPerRun, 0), logicPerRun: num(x.logicPerRun, 0) })) : [],
+      // Per role: actions, shared room cost and own logic a tick (bot CPU-27).
+      accounting: Array.isArray(pr.accounting) ? pr.accounting.filter((x) => x && typeof x.role === 'string')
+        .map((x) => ({ role: x.role, runs: num(x.runs, 0), cpu: num(x.cpu, 0), intents: num(x.intents, 0),
+          shared: num(x.shared, 0), logic: num(x.logic, 0), logicPerRun: num(x.logicPerRun, 0),
+          intentsPerRun: num(x.intentsPerRun, 0) })) : [],
       lorryRooms: Object.fromEntries(Object.entries(pr.lorryRooms || {}).map(([room, rows]) => [room,
         (Array.isArray(rows) ? rows : []).filter((x) => x && typeof x.label === 'string')
           .map((x) => ({ label: x.label, share: num(x.share, 0), perRun: num(x.perRun, 0) }))])),
+    };
+  }
+
+  // The strategy settings in force (bot lib.strategy, OPS-01).
+  if (rawGlobal.strategy && typeof rawGlobal.strategy === 'object' && rawGlobal.strategy.values) {
+    const st = rawGlobal.strategy;
+    const val = (v) => (typeof v === 'boolean' || v === null ? v : Number.isFinite(Number(v)) ? Number(v) : null);
+    global.strategy = {
+      values: Object.fromEntries(Object.entries(st.values).filter(([k]) => /^[a-zA-Z]+$/.test(k)).map(([k, v]) => [k, val(v)])),
+      changed: Array.isArray(st.changed) ? st.changed.filter((k) => typeof k === 'string') : [],
+      preset: typeof st.preset === 'string' ? st.preset : null,
+      at: Number.isFinite(Number(st.at)) && st.at !== null ? Number(st.at) : null,
+      last: typeof st.last === 'string' ? st.last : null,
     };
   }
 

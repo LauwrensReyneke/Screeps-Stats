@@ -68,7 +68,15 @@
 
         <!-- ── Rooms: every room, sortable ───────────────────────────────── -->
         <template v-else-if="view === 'rooms'">
-          <RoomsTable class="rise" style="animation-delay: 30ms" :rooms="rooms" :roomSeries="roomSeries" @open="openRoom" />
+          <Fold id="sec-matrix" title="Room health matrix" :icon="faTableCells" class="rise" style="animation-delay: 30ms">
+            <RoomMatrix :rooms="rooms" :roomSeries="roomSeries" :ledger="data.global?.energy?.rooms || {}" @open="openRoom" />
+          </Fold>
+          <Fold id="sec-timeline" title="Rooms over time" :icon="faChartArea" class="rise" style="animation-delay: 60ms">
+            <RoomTimeline :key="`timeline-${loadedRange}`" :rooms="rooms" :roomSeries="roomSeries" @open="openRoom" />
+          </Fold>
+          <Fold id="sec-table" title="Every room" :icon="faTableCells" class="rise" style="animation-delay: 90ms">
+            <RoomsTable :rooms="rooms" :roomSeries="roomSeries" @open="openRoom" />
+          </Fold>
         </template>
 
         <!-- ── Growth: GCL and the boosts that speed it up ───────────────── -->
@@ -122,13 +130,17 @@
 
         <!-- ── Layout: plans, rebuild stages and costs ───────────────────── -->
         <template v-else-if="view === 'layout'">
-          <ErrorBoundary><LayoutView class="rise" :rooms="rooms" :layout="data.global?.layout || null" @refresh="fetchStats(true)" /></ErrorBoundary>
+          <ErrorBoundary><MigrationTracker class="rise" style="animation-delay: 30ms" :report="migration" @open="(n) => (layoutFocus = { name: n })" /></ErrorBoundary>
+          <ErrorBoundary><LayoutView class="rise" style="animation-delay: 60ms" :rooms="rooms" :layout="data.global?.layout || null" :focus="layoutFocus" @refresh="fetchStats(true)" /></ErrorBoundary>
         </template>
 
         <!-- ── Systems: CPU and memory ───────────────────────────────────── -->
         <template v-else>
           <Fold id="sec-cpu" title="CPU" :icon="faMicrochip" class="rise" style="animation-delay: 30ms">
             <CpuPanel :key="`cpu-${loadedRange}`" :history="history" :data="data" />
+          </Fold>
+          <Fold id="sec-cpumap" title="Where CPU went, over time" :icon="faFire" class="rise" style="animation-delay: 40ms">
+            <CpuHeatmap :key="`cpumap-${loadedRange}`" :history="history" />
           </Fold>
           <Fold id="sec-memory" title="Memory" :icon="faMemory" :summary="foldSummary.memory" folded class="rise" style="animation-delay: 50ms">
             <MemoryPanel :memory="data.global?.memory || null" :overhead="data.cpu?.overhead ?? null" :tick="data.tick || 0" />
@@ -157,6 +169,10 @@ import AppHeader from './components/AppHeader.vue';
 import VitalTile from './components/VitalTile.vue';
 import RoomGrid from './components/RoomGrid.vue';
 import WasteView from './components/WasteView.vue';
+import RoomMatrix from './components/RoomMatrix.vue';
+import RoomTimeline from './components/RoomTimeline.vue';
+import CpuHeatmap from './components/CpuHeatmap.vue';
+import MigrationTracker from './components/MigrationTracker.vue';
 import AlertsPanel from './components/AlertsPanel.vue';
 import CpuPanel from './components/CpuPanel.vue';
 import ColonyPanel from './components/ColonyPanel.vue';
@@ -179,9 +195,13 @@ import LayoutView from './components/LayoutView.vue';
 import ErrorBoundary from './components/ErrorBoundary.vue';
 import { isDark } from './lib/theme.js';
 import { fmtInt, fmtCompact, fmtDuration, fmtBytes, fmtSigned } from './lib/format.js';
-import { buildAlerts, currentEta, msPerTick, trueCpu, creditBurn, limitingFactors, CREDIT_FLOOR } from './lib/derive.js';
+import { buildAlerts, currentEta, etaTrend, msPerTick, trueCpu, creditBurn, limitingFactors, CREDIT_FLOOR } from './lib/derive.js';
 import { roomHealth, worst } from './lib/health.js';
 import { wasteReport } from './lib/waste.js';
+import { migrationReport } from './lib/migration.js';
+import {
+  cpuStatus, bucketStatus, creditsStatus, energyStatus as energyStatusOf, wasteStatus as wasteStatusOf, isShort, underCapRooms,
+} from './lib/status.js';
 import { usePref } from './lib/prefs.js';
 
 const RANGES = [
@@ -427,10 +447,52 @@ const GAUGE_ICONS = {
 };
 const gaugeTiles = computed(() => gauges.value.map((g) => ({
   label: g.label, icon: GAUGE_ICONS[g.label] || faChartArea, value: g.display, sub: g.caption, status: g.status,
-  meter: { value: g.value, max: g.max, status: g.status },
+  meter: { value: g.value, max: g.max, status: g.status }, gauge: true,
 })));
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+// Growth's gauges: how far to the next level, how much of the upgrading is
+// boosted, and the boost stock against its target.
+const growthTiles = computed(() => {
+  const d = data.value;
+  if (!d) return [];
+  const g = d.global?.gcl || {};
+  const owned = ownedRooms.value;
+  const work = owned.reduce((n, r) => n + (r.upgradeWork || 0), 0);
+  const boosted = owned.reduce((n, r) => n + (r.boostedWork || 0), 0);
+  const chem = d.global?.chem;
+  const stock = chem ? (chem.stock?.GH2O || 0) + (chem.stock?.GH || 0) : 0;
+  const target = chem?.target || 3000;
+  const eta = gclEta.value;
+  const share = work ? boosted / work : 0;
+  const boostStatus = share >= 0.5 ? 'good' : share >= 0.25 ? 'warning' : 'critical';
+  const stockStatus = stock / target >= 0.66 ? 'good' : stock / target >= 0.33 ? 'warning' : 'critical';
+  return [
+    {
+      label: `To GCL ${(g.level || 0) + 1}`, icon: faArrowUpRightDots, gauge: true, status: 'neutral',
+      value: `${g.progressTotal ? ((g.progress / g.progressTotal) * 100).toFixed(1) : 0}%`,
+      sub: eta?.msLeft ? `${fmtDuration(eta.msLeft)} to go` : `${fmtCompact(g.progress || 0)} of ${fmtCompact(g.progressTotal || 0)}`,
+      meter: { value: g.progress || 0, max: g.progressTotal || 1, status: 'neutral' },
+    },
+    {
+      label: 'GCL an hour', icon: faArrowTrendUp, status: 'neutral',
+      value: eta?.perHour ? fmtCompact(eta.perHour) : '—', sub: 'controller progress, recent rate',
+      // The rolling rate the ETA uses: point-to-point steps are lumpy.
+      spark: etaTrend(history.value.filter((r) => r.gcl_progress_total > 0), { progress: 'gcl_progress', total: 'gcl_progress_total', level: 'gcl_level' }).perHour.map(([, v]) => v),
+    },
+    {
+      label: 'Upgraders boosted', icon: faFlask, gauge: true, status: boostStatus,
+      value: `${Math.round(share * 100)}%`, sub: `${boosted} of ${work} WORK`,
+      meter: { value: boosted, max: Math.max(1, work), status: boostStatus, markers: [{ at: work * 0.5, label: 'half boosted' }] },
+    },
+    ...(chem ? [{
+      label: 'Boost stock', icon: faFlask, gauge: true, status: stockStatus,
+      value: fmtCompact(stock), sub: `of ${fmtCompact(target)} · GH2O ${fmtCompact(chem.stock?.GH2O || 0)}`,
+      meter: { value: stock, max: target, status: stockStatus },
+    }] : []),
+  ];
+});
 
 // Each detail view's answer, in a sentence.
 const summary = computed(() => {
@@ -442,6 +504,24 @@ const summary = computed(() => {
       status: roomsStatus.value,
       headline: flagged.length ? `${plural(flagged.length, 'room')} of ${ownedRooms.value.length} to look at` : `All ${ownedRooms.value.length} rooms healthy`,
       detail: flagged.map((x) => `${x.r.name}: ${x.h.reasons[0].text}`).join(' · '),
+    };
+  }
+  if (view.value === 'layout') {
+    const m = migration.value;
+    const t = m.totals;
+    const moving = m.rooms.filter((r) => r.active);
+    const stalled = m.rooms.filter((r) => r.stalled);
+    return {
+      status: tabStatus.value.layout.level,
+      headline: moving.length
+        ? `${moving.map((r) => `${r.name} ${r.step === 'moving' ? `moving (${r.phase || r.stage}, ${r.moving ?? '?'} left)` : 'banking energy'}`).join('; ')} · ${t.done} of ${t.rooms} done`
+        : `Nothing rebuilding · ${t.done} of ${t.rooms} rooms done`,
+      detail: [
+        stalled.length ? `stalled: ${stalled.map((r) => r.name).join(', ')}` : null,
+        m.next ? `next: ${m.next.name} (${fmtCompact(m.next.moveEnergy || 0)} energy)` : null,
+        `${fmtCompact(t.energyLeft)} energy and ${fmtCompact(t.structuresLeft)} structures left`,
+        m.pilot ? `pilot ${m.pilot.delta <= 0 ? '−' : '+'}${Math.abs(m.pilot.delta).toFixed(2)} CPU` : 'pilot not measured yet',
+      ].filter(Boolean).join(' · '),
     };
   }
   if (view.value === 'growth') {
@@ -458,6 +538,7 @@ const summary = computed(() => {
         boosts ? boosts.title.replace(/^Boosts:\s*/, '') : null,
         chem ? (chem.step ? `the chain is making ${chem.step}` : 'the chain is idle') : null,
       ].filter(Boolean).join(' · '),
+      tiles: growthTiles.value,
     };
   }
   if (view.value === 'economy') {
@@ -512,7 +593,19 @@ const sections = computed(() => ({
   ],
   systems: [
     { id: 'sec-cpu', label: 'CPU', status: cpuMeter.value.status },
+    { id: 'sec-cpumap', label: 'CPU over time' },
     { id: 'sec-memory', label: 'Memory' },
+  ],
+  layout: [
+    { id: 'sec-mig', label: 'Migration', status: tabStatus.value.layout.level },
+    { id: 'sec-left', label: 'Left to move' },
+    { id: 'sec-migtime', label: 'Over time' },
+    { id: 'sec-map', label: 'Room map' },
+  ],
+  rooms: [
+    { id: 'sec-matrix', label: 'Health matrix', status: roomsStatus.value },
+    { id: 'sec-timeline', label: 'Over time' },
+    { id: 'sec-table', label: 'Every room' },
   ],
 }[view.value] || []));
 
@@ -540,7 +633,7 @@ const cpuMeter = computed(() => {
   const v = avgCpu.value;
   return {
     value: v, max: cpuLimit.value,
-    status: v > cpuLimit.value ? 'critical' : v > cpuTarget.value ? 'warning' : 'good',
+    status: cpuStatus(v, { limit: cpuLimit.value, target: cpuTarget.value }),
     markers: [
       { at: g.pixels || cpuLimit.value * 0.85, label: `pixels stop above ${g.pixels || cpuLimit.value * 0.85}` },
       { at: cpuTarget.value, label: `target ${cpuTarget.value}` },
@@ -552,9 +645,7 @@ const bucketMeter = computed(() => {
   const b = Number(data.value?.cpu?.bucket) || 0;
   return {
     value: b, max: 10000,
-    // With pixels on, the bucket cycles 0 → 10K by design; low is a problem
-    // only while CPU runs above its target and nothing refills it.
-    status: b < 3000 && avgCpu.value > cpuLimit.value ? 'critical' : b < 3000 && avgCpu.value > cpuTarget.value ? 'warning' : 'good',
+    status: bucketStatus(b, avgCpu.value, { limit: cpuLimit.value, target: cpuTarget.value }),
     caption: `${Math.round(b / 100)}% of 10K${b >= 10000 ? ' · full' : ''}`,
   };
 });
@@ -576,7 +667,7 @@ const creditsMeter = computed(() => {
   const max = Math.max(CREDIT_FLOOR * 3, c);
   return {
     value: c, max,
-    status: c < CREDIT_FLOOR ? 'critical' : days !== null && days !== undefined && days < 3 ? 'critical' : days !== null && days !== undefined && days < 7 ? 'warning' : 'good',
+    status: creditsStatus(c, days),
     markers: [{ at: CREDIT_FLOOR, label: 'mineral buying stops below 1M' }],
     caption: `${fmtCompact(Math.max(0, c - CREDIT_FLOOR))} above the 1M reserve`,
   };
@@ -609,28 +700,31 @@ const marketSub = computed(() => {
   return /^not buying/.test(m.energyBuyStatus) ? m.energyBuyStatus : `not buying: ${m.energyBuyStatus}`;
 });
 
-const alerts = computed(() => buildAlerts({ data: data.value ? { ...data.value, rooms: rooms.value } : null, history: history.value }));
+// The migration onto modular plans (LAY-05): where each room stands.
+const migration = computed(() => migrationReport(data.value ? { ...data.value, rooms: rooms.value } : null, roomSeries.value, now.value));
+const layoutFocus = ref(null);
+
+const ALERT_ORDER = { critical: 0, warning: 1, info: 2 };
+const alerts = computed(() => [
+  ...buildAlerts({ data: data.value ? { ...data.value, rooms: rooms.value } : null, history: history.value }),
+  ...migration.value.alerts,
+].sort((a, b) => ALERT_ORDER[a.level] - ALERT_ORDER[b.level]));
 // ── Overview vitals: one tile per area, each going to its view ────────────
 const energyTotal = computed(() => data.value?.global?.energy?.total || null);
 const factors = computed(() => limitingFactors(data.value ? { ...data.value, rooms: rooms.value } : null));
 const energyLever = computed(() => factors.value.find((f) => f.key === 'energy') || null);
-const underCap = computed(() => ownedRooms.value.filter((r) => r.rcl >= 8 && r.budget && r.budget.allowance < 14.5).length);
+const underCap = computed(() => underCapRooms(ownedRooms.value).length);
 const roomLevels = computed(() => ownedRooms.value.map((r) => roomHealth(r).level));
 const roomsStatus = computed(() => roomLevels.value.reduce((l, x) => worst(l, x), 'good'));
 const roomsFlagged = computed(() => roomLevels.value.filter((l) => l !== 'good').length);
 
 const energyStatus = computed(() => {
   const e = energyTotal.value;
-  const short = ownedRooms.value.filter((r) => r.policy === 'deficit' || r.policy === 'bootstrap').length;
-  const share = e && e.in > 0 ? e.upgrade / e.in : null;
-  // Rooms whose budget holds upgrading under the cap: the same call as the
-  // Energy line of "What limits GCL", so the two never disagree.
-  const lever = energyLever.value;
-  return worst(
-    short >= 5 ? 'critical' : short >= 2 ? 'warning' : 'good',
-    share === null ? 'good' : share >= 0.45 ? 'good' : 'warning',
-    lever && lever.tone !== 'emerald' ? 'warning' : 'good',
-  );
+  return energyStatusOf({
+    shortRooms: ownedRooms.value.filter(isShort).length,
+    upgradeShare: e && e.in > 0 ? e.upgrade / e.in : null,
+    energyLever: energyLever.value,
+  });
 });
 
 const vitals = computed(() => {
@@ -706,12 +800,7 @@ const vitals = computed(() => {
 
 // Energy lost against what the sources give: under 8% is fine, over 15% a problem.
 const waste = computed(() => wasteReport(data.value ? { ...data.value, rooms: rooms.value } : null, { avgCpu: avgCpu.value, history: history.value }));
-const wasteStatus = computed(() => {
-  const e = waste.value.energy;
-  if (!e.potential) return 'neutral';
-  const share = e.lost / e.potential;
-  return share <= 0.08 ? 'good' : share <= 0.15 ? 'warning' : 'critical';
-});
+const wasteStatus = computed(() => wasteStatusOf(waste.value.energy.lost, waste.value.energy.potential));
 
 // ── View tabs: each one's state, so a problem shows before it is opened ───
 const TONE_LEVEL = { rose: 'critical', amber: 'warning', emerald: 'good' };
@@ -725,6 +814,7 @@ const tabStatus = computed(() => {
     economy: { level: worst(energyStatus.value, creditsMeter.value.status) },
     systems: { level: worst(cpuMeter.value.status, bucketMeter.value.status) },
     waste: { level: wasteStatus.value === 'neutral' ? 'good' : wasteStatus.value },
+    layout: { level: migration.value.alerts.reduce((l, a) => worst(l, a.level === 'info' ? 'good' : a.level), 'good') },
   };
 });
 

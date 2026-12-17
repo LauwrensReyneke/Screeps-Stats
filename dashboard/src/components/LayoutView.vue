@@ -1,15 +1,10 @@
 <template>
   <div class="space-y-6">
     <!-- ── Focus: what is happening, what comes next, what it costs ───────── -->
-    <section class="card px-5 py-4">
-      <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div v-for="f in focus" :key="f.label" class="rounded-xl bg-slate-50 px-3 py-2">
-          <dt class="text-[11px] font-bold uppercase tracking-wide text-slate-400">{{ f.label }}</dt>
-          <dd class="mt-0.5 truncate text-base font-extrabold tabular-nums text-slate-900" :title="f.value">{{ f.value }}</dd>
-          <dd class="text-[11px] text-slate-500">{{ f.sub }}</dd>
-        </div>
-      </dl>
-      <div v-if="actionsOn && anyActive" class="mt-3 flex justify-end">
+    <!-- The migration as a whole is in the tracker above; this keeps the
+         empire-wide control and the missing-data note. -->
+    <section v-if="(actionsOn && anyActive) || !hasSummaries" class="card px-5 py-3">
+      <div v-if="actionsOn && anyActive" class="flex justify-end">
         <button type="button" class="rounded-md bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-200 disabled:opacity-50"
           :disabled="!!sending" @click="send(layoutGlobalPaused ? 'resumeAll' : 'pauseAll')">
           {{ layoutGlobalPaused ? 'Resume all rebuilds' : 'Pause all rebuilds' }}
@@ -45,7 +40,7 @@
       </section>
 
       <!-- ── The selected room ─────────────────────────────────────────────── -->
-      <section v-if="sel" class="card px-5 py-4">
+      <section v-if="sel" id="sec-map" ref="mapEl" class="fold card px-5 py-4">
         <header class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 class="text-lg font-extrabold text-slate-900">{{ sel.name }} <span class="text-sm font-semibold text-slate-400">RCL {{ sel.rcl }}</span></h2>
@@ -156,6 +151,9 @@ import LayoutMap from './LayoutMap.vue';
 const props = defineProps({
   rooms: { type: Array, default: () => [] },
   layout: { type: Object, default: null },
+  // A room to show, chosen elsewhere (the migration tracker): { name }, a new
+  // object each time, so picking the same room again still scrolls to it.
+  focus: { type: Object, default: null },
 });
 const emit = defineEmits(['refresh']);
 
@@ -246,34 +244,7 @@ const groups = computed(() => {
     { label: 'Waiting for a plan', rooms: v.filter((r) => r.step === 'waiting') },
   ];
 });
-const nextRoom = computed(() => groups.value[1].rooms[0] || null);
 
-const focus = computed(() => {
-  const v = view.value;
-  const active = v.filter((r) => r.step === 'banking' || r.step === 'moving');
-  const done = v.filter((r) => r.step === 'done').length;
-  const left = v.filter((r) => r.step !== 'done').reduce((n, r) => n + (r.cost || 0), 0);
-  const pilots = v.filter((r) => r.l && r.l.cpuBefore != null && r.l.cpuNow != null);
-  let pilot = { value: 'not yet', sub: 'starts with the first rebuild (layout.pilot)' };
-  if (pilots.length) {
-    const d = pilots.reduce((n, r) => n + (r.l.cpuNow - r.l.cpuBefore), 0);
-    pilot = {
-      value: `${d <= 0 ? '−' : '+'}${Math.abs(d).toFixed(2)} CPU`,
-      sub: `creep CPU in ${pilots.map((r) => r.name).join(', ')} since its rebuild began${d > 0 ? ': hold the rollout' : ''}`,
-    };
-  }
-  const L = props.layout;
-  return [
-    {
-      label: 'Now',
-      value: active.length ? active.map((r) => `${r.name} · ${r.stepLabel}`).join(', ') : L?.planning ? `planning ${L.planning}` : 'nothing rebuilding',
-      sub: active.length ? (active[0].l?.note || '') : nextRoom.value ? `next: ${nextRoom.value.name}, ${k(nextRoom.value.cost)}` : '',
-    },
-    { label: 'Progress', value: `${done}/${v.length} done`, sub: `${v.filter((r) => r.step === 'planned').length} planned, ${v.filter((r) => r.step === 'waiting').length} waiting for a plan` },
-    { label: 'Energy left to move', value: k(left), sub: 'all rooms not yet done' },
-    { label: 'Pilot', ...pilot },
-  ];
-});
 
 // ── Selection and the map ─────────────────────────────────────────────────
 const selected = ref(null);
@@ -313,6 +284,15 @@ watch(groups, (g) => {
   const first = g[0].rooms[0] || g[1].rooms[0] || g[2].rooms[0] || g[3].rooms[0];
   if (first) select(first.name);
 }, { immediate: true });
+
+// A room picked in the tracker above: select it and bring the map into view.
+const mapEl = ref(null);
+watch(() => props.focus, (f) => {
+  const name = f?.name;
+  if (!name || !view.value.some((r) => r.name === name)) return;
+  select(name);
+  mapEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
 
 const phaseRows = computed(() => {
   const s = sel.value;

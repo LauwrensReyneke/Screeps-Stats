@@ -18,6 +18,12 @@
       "memory": 512,
       "maxDuration": 15
     },
+    "api/summary.js": {
+      "runtime": "@vercel/node",
+      "memory": 512,
+      "maxDuration": 15,
+      "includeFiles": "dashboard/src/lib/**"
+    },
     "api/action.js": {
       "runtime": "@vercel/node",
       "maxDuration": 15

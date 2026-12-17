@@ -114,6 +114,16 @@ function applySchema(db) {
 
   // v3: colony metrics over time (boosts, chemistry, deficit, energy, remote).
   ensureColumn(db, 'snapshots', "metrics_json TEXT NOT NULL DEFAULT '{}'");
+
+  // v4: each room's rebuild onto its modular plan (bot lib.rebuild, LAY-05):
+  // its stage and phase, what is left to move and its energy, so the
+  // migration can be followed and a stalled one seen.
+  ensureColumn(db, 'room_snapshots', 'layout_stage TEXT');
+  ensureColumn(db, 'room_snapshots', 'layout_phase TEXT');
+  ensureColumn(db, 'room_snapshots', 'layout_paused INTEGER');
+  ensureColumn(db, 'room_snapshots', 'layout_moving INTEGER');
+  ensureColumn(db, 'room_snapshots', 'layout_move_energy REAL');
+  ensureColumn(db, 'room_snapshots', 'layout_score INTEGER');
 }
 
 async function downloadBlob() {
@@ -266,7 +276,8 @@ export async function persistSnapshot(stats) {
       hostiles, hostile_offence, safe_mode,
       room_cpu, roles_json, distress_json,
       tower_count, tower_energy,
-      policy, gcl_focus, upgrade_per_tick
+      policy, gcl_focus, upgrade_per_tick,
+      layout_stage, layout_phase, layout_paused, layout_moving, layout_move_energy, layout_score
     ) VALUES (
       @snapshot_id, @room, @shard, @rcl, @owned,
       @energy, @energy_cap, @creeps, @spawns,
@@ -276,7 +287,8 @@ export async function persistSnapshot(stats) {
       @hostiles, @hostile_offence, @safe_mode,
       @room_cpu, @roles_json, @distress_json,
       @tower_count, @tower_energy,
-      @policy, @gcl_focus, @upgrade_per_tick
+      @policy, @gcl_focus, @upgrade_per_tick,
+      @layout_stage, @layout_phase, @layout_paused, @layout_moving, @layout_move_energy, @layout_score
     )
   `);
 
@@ -329,6 +341,12 @@ export async function persistSnapshot(stats) {
         policy: room.policy ?? null,
         gcl_focus: room.gclFocus ? 1 : 0,
         upgrade_per_tick: room.upgradePerTick ?? 0,
+        layout_stage: room.layout?.stage ?? null,
+        layout_phase: room.layout?.phase ?? null,
+        layout_paused: room.layout ? (room.layout.paused ? 1 : 0) : null,
+        layout_moving: room.layout?.moving ?? null,
+        layout_move_energy: room.layout?.moveEnergy ?? null,
+        layout_score: room.layout?.score ?? null,
       });
     }
   });
@@ -403,7 +421,8 @@ const GLOBAL_AVG = ['cpu_used', 'cpu_limit', 'cpu_bucket', 'total_creeps', 'tota
 // for CPU from bucket change.
 const GLOBAL_LAST = ['tick', 'gcl_level', 'gcl_progress', 'gcl_progress_total', 'credits', 'pixels', 'bucket_last'];
 const ROOM_AVG = ['energy', 'energy_cap', 'creeps', 'storage_energy', 'terminal_energy', 'hostiles', 'hostile_offence', 'room_cpu', 'tower_energy', 'upgrade_per_tick'];
-const ROOM_LAST = ['tick', 'rcl', 'owned', 'spawns', 'controller_progress', 'controller_progress_total', 'ticks_to_downgrade', 'safe_mode', 'tower_count', 'policy', 'gcl_focus'];
+const ROOM_LAST = ['tick', 'rcl', 'owned', 'spawns', 'controller_progress', 'controller_progress_total', 'ticks_to_downgrade', 'safe_mode', 'tower_count', 'policy', 'gcl_focus',
+  'layout_stage', 'layout_phase', 'layout_paused', 'layout_moving', 'layout_move_energy', 'layout_score'];
 
 function bucketSizeFor(since, until, points) {
   const span = Math.max(1, until - since);

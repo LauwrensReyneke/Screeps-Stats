@@ -41,6 +41,11 @@
             <span class="text-slate-400">stored</span>
             <span v-if="t.delta !== null" class="ml-auto font-bold tabular-nums" :class="t.delta >= 0 ? 'text-emerald-600' : 'text-rose-600'">{{ fmtSigned(t.delta) }}</span>
           </span>
+          <!-- The bank over the range: which way the room is heading. -->
+          <svg v-if="t.spark" viewBox="0 0 100 16" preserveAspectRatio="none" class="mt-1 h-4 w-full overflow-visible" aria-hidden="true">
+            <polyline :points="t.spark" fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"
+              :class="t.delta !== null && t.delta < 0 ? 'stroke-rose-400' : 'stroke-emerald-500'" />
+          </svg>
 
           <!-- RCL8: upgrade rate against the 15 cap. Below: progress to the next level. -->
           <span class="mt-1.5 block">
@@ -89,6 +94,18 @@ function storedDelta(name) {
   return v(s.at(-1)) - v(s[0]);
 }
 
+// Stored energy over the range as polyline points in a 100 × 16 box,
+// scaled to the room's own low and high.
+function spark(name) {
+  const s = props.roomSeries[name];
+  if (!s || s.length < 3) return null;
+  const v = s.map((p) => (p.storage_energy || 0) + (p.terminal_energy || 0));
+  const lo = Math.min(...v);
+  const hi = Math.max(...v);
+  const span = hi - lo || 1;
+  return v.map((x, i) => `${((i / (v.length - 1)) * 100).toFixed(1)},${(15 - ((x - lo) / span) * 14).toFixed(1)}`).join(' ');
+}
+
 function controller(r) {
   if (r.rcl >= 8) {
     const rate = Number(r.upgradePerTick) || 0;
@@ -115,6 +132,7 @@ const tiles = computed(() => owned.value
       reasons: h.reasons,
       stored: storedEnergy(room),
       delta: storedDelta(room.name),
+      spark: spark(room.name),
       ctl: controller(room),
       rebuilding: ['staging', 'deconstructing', 'rebuilding'].includes(stage),
     };

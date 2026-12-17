@@ -131,3 +131,11 @@
 .fold {
   scroll-margin-top: calc(var(--header-h, 97px) + 56px);
 }
+
+/* Gauge arcs fill in, and move when the value changes. */
+.gauge-fill {
+  transition: stroke-dasharray 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .gauge-fill { transition: none; }
+}

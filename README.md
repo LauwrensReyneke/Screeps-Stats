@@ -12,9 +12,14 @@ to **memory segment 0**, stores a history in SQLite, and shows:
     its view;
   - **every room** as a tile, worst first: its state and why, stored energy
     and its change, and the controller (upgrade rate against the 15 cap at
-    RCL8, otherwise progress to the next level). A tile opens the room;
+    RCL8, otherwise progress to the next level), with its bank over the range
+    as a sparkline. A tile opens the room;
   - **what limits GCL**, ranked by the progress at stake.
-- **Rooms:** every room in a sortable table: controller level with an ETA to
+- **Rooms:** a **health matrix** (every room against spawn fill, bank, bank
+  trend, controller, harvest, towers, CPU and threat, coloured OK, Watch or
+  Act with the value in each cell, worst room first); **rooms over time**, a
+  heatmap of each room's bank, bank change, upgrade rate, spawn fill or CPU
+  across the range; and every room in a sortable table: controller level with an ETA to
   the next RCL, spawn energy, stored energy and its trend, creeps, upgrade
   rate, room CPU and status. Select a room for its detail drawer.
 - **Waste:** what the colony loses, in energy and in CPU, and to what:
@@ -23,13 +28,20 @@ to **memory segment 0**, stores a history in SQLite, and shows:
   overhead (freight, repairs, creep CPU above the 0.2 floor, end-of-tick
   writes, collecting the stats). Where the sources' energy goes, the leaks
   ranked with why each happens and the rooms it happens in, the leaks over
-  time, by room, and idle creeps by role. Sources, decay, early deaths, idle
+  time, a room × cause heatmap, and idle creeps by role. Sources, decay, early deaths, idle
   runs and bucket overflow need the bot's waste metrics (ECO-37).
 - **Systems:** CPU usage against the limit and the 85% pixel gate, plus CPU **by
-  role** (table and stacked history) and **by phase**.
+  role** (table and stacked history) and **by phase**, and a heatmap of CPU by
+  role or phase over the range: which one made a spike.
 - **Growth** and **Economy:** GCL and the boost chain; where the energy comes
   from and goes, remote mining, credits and the colony over time.
-- **Layout:** each room's modular plan as a map (*Changes*: kept, removed
+- **Layout:** the **migration** onto modular plans across all rooms: one
+  block per room coloured by its step (planned, banking, moving, done), the
+  rooms rebuilding now with their rate, ETA and whether they have stalled (no
+  change for 2 hours); **what is left to move**, a room × phase grid in the
+  rebuild's removal order with the phase in progress marked and the energy
+  each room costs; and **migration over time**, each room's step across the
+  range. Then each room's modular plan as a map (*Changes*: kept, removed
   and built; *Plan*; *Now*), where its rebuild stands, what moving costs and
   saves, the CPU pilot, and buttons to start, pause, resume or stop a room's
   rebuild and to show its plan in the game.
@@ -58,6 +70,7 @@ Browser ──► /api/stats   ──► Screeps API (memory segment 0)
 ├── api/
 │   ├── stats.js        # fetch segment 0, normalise, persist a snapshot
 │   ├── history.js      # range queries, downsampled server-side
+│   ├── summary.js      # the colony for an agent, from the dashboard's own lib
 │   ├── health.js       # liveness
 │   └── _db.js          # SQLite schema, migrations, queries
 ├── dashboard/          # Vue 3 + Vite + Tailwind
@@ -69,6 +82,9 @@ Browser ──► /api/stats   ──► Screeps API (memory segment 0)
 │           ├── derive.js         # ETAs and alerts
 │           ├── health.js         # one state per room and per area (OK / Watch / Act)
 │           ├── waste.js          # energy and CPU lost, by cause and room
+│           ├── migration.js      # the rebuild onto modular plans: steps, what is left, stalls
+│           ├── status.js         # the OK / Watch / Act rules, shared with /api/summary
+│           ├── summary.js        # /api/summary: the colony as one object, and as text
 │           ├── format.js         # number and time formatting
 │           └── prefs.js          # UI preferences in localStorage
 ├── server.js           # local Express wrapper around api/*.js
@@ -128,6 +144,8 @@ once a minute, and only while the dashboard (or something else) is polling.
 | `GET /api/layout?room=W1N1` | the room's terrain, structures now, modular plan (segment 40) and the rebuild diff; cached (terrain forever, plans 5 min, objects 90 s) |
 | `GET /api/action` | `{ enabled }`: whether game actions work from here |
 | `POST /api/action` `{ action, room }` | runs one fixed command in the game through the Screeps console API: `start`, `pause`, `resume`, `stop`, `preview` (a room), `pauseAll`, `resumeAll` |
+| `GET /api/summary?range=6h` | the colony in one object for an agent: verdict and state by area, what to look at first, alerts, vitals, what limits GCL, waste, the migration, every room; `range` is `1h`, `6h` (default), `24h`, `7d` or `30d` |
+| `GET /api/summary?format=text` | the same as plain text, look-at-first on top |
 | `GET /api/health` | `{ ok: true }` |
 
 `since=0` means all history. Within each bucket:

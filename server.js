@@ -7,6 +7,7 @@
 //   GET /api/stats
 //   GET /api/history
 //   GET /api/layout?room=<name>
+//   GET /api/summary[?range=6h&format=text]
 //
 // History recorder: the stats handler only persists a snapshot when something
 // asks for /api/stats, so with no dashboard open the history had gaps of hours
@@ -61,12 +62,13 @@ function startRecorder(stats) {
 // ── Lazy-import each handler (ESM dynamic import) ────────────────────────────
 
 async function loadHandlers() {
-  const [health, stats, history, layout, action] = await Promise.all([
+  const [health, stats, history, layout, action, summary] = await Promise.all([
     import('./api/health.js'),
     import('./api/stats.js'),
     import('./api/history.js'),
     import('./api/layout.js'),
     import('./api/action.js'),
+    import('./api/summary.js'),
   ]);
   return {
     health:  health.default,
@@ -74,6 +76,7 @@ async function loadHandlers() {
     history: history.default,
     layout:  layout.default,
     action:  action.default,
+    summary: summary.default,
   };
 }
 
@@ -84,13 +87,14 @@ async function loadHandlers() {
 
 // ── Routes ───────────────────────────────────────────────────────────────────
 
-loadHandlers().then(({ health, stats, history, layout, action }) => {
+loadHandlers().then(({ health, stats, history, layout, action, summary }) => {
   app.use(express.json({ limit: '4kb' }));
   app.all('/api/health',    (req, res) => health(req, res));
   app.all('/api/stats',     (req, res) => stats(req, res));
   app.all('/api/history',   (req, res) => history(req, res));
   app.all('/api/layout',    (req, res) => layout(req, res));
   app.all('/api/action',    (req, res) => action(req, res));
+  app.all('/api/summary',   (req, res) => summary(req, res));
 
   // 404 for any other /api/* route
   app.all('/api/*path', (req, res) => {
@@ -114,6 +118,7 @@ loadHandlers().then(({ health, stats, history, layout, action }) => {
     console.log(`  ➜   http://localhost:${PORT}/api/history`);
     console.log(`  ➜   http://localhost:${PORT}/api/layout?room=W1N1`);
     console.log(`  ➜   http://localhost:${PORT}/api/action  (POST: start/pause/resume/stop a room's rebuild)`);
+    console.log(`  ➜   http://localhost:${PORT}/api/summary?format=text  (the colony for an agent)`);
     console.log('');
     console.log('  Frontend (Vite):  http://localhost:8000');
     console.log('');

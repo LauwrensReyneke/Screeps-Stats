@@ -75,39 +75,19 @@
     </section>
 
     <section class="rise grid items-start gap-5 xl:grid-cols-[3fr_2fr]" style="animation-delay: 150ms">
-      <Panel title="By room" subtitle="energy a tick lost in each room, biggest first; select a room for its detail" :icon="faTableCells">
-        <div class="-mx-5 overflow-x-auto">
-          <table class="w-full min-w-[560px] text-sm">
-            <thead>
-              <tr class="border-y border-slate-100 bg-slate-50/70 text-left text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                <th class="px-4 py-2">Room</th>
-                <th class="px-4 py-2">Harvested</th>
-                <th class="px-4 py-2 text-right">In sources</th>
-                <th class="px-4 py-2 text-right">Unaccounted</th>
-                <th class="px-4 py-2 text-right">Links</th>
-                <th class="px-4 py-2 text-right">Decay</th>
-                <th class="px-4 py-2 text-right">Lost</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="r in report.rooms" :key="r.name" class="cursor-pointer border-b border-slate-100 hover:bg-slate-50" @click="$emit('open-room', r.name)">
-                <td class="px-4 py-2 font-bold text-slate-900">{{ r.name }} <span class="text-[10px] font-extrabold text-slate-400">RCL{{ r.rcl }}</span></td>
-                <td class="px-4 py-2">
-                  <template v-if="r.harvestShare !== null">
-                    <div class="w-24"><Meter :value="r.harvestShare" :max="1" :status="r.harvestShare >= 0.9 ? 'good' : r.harvestShare >= 0.7 ? 'warning' : 'critical'" thin label="harvested" /></div>
-                    <div class="mt-0.5 text-[11px] tabular-nums text-slate-500">{{ fmt(r.harvest) }} of {{ fmt(r.cap) }}</div>
-                  </template>
-                  <span v-else class="tabular-nums text-slate-600">{{ fmt(r.harvest) }}</span>
-                </td>
-                <td class="px-4 py-2 text-right tabular-nums" :class="cell(r.unharvested)">{{ r.unharvested === null ? '—' : fmt(r.unharvested) }}</td>
-                <td class="px-4 py-2 text-right tabular-nums" :class="cell(r.other)">{{ fmt(r.other) }}</td>
-                <td class="px-4 py-2 text-right tabular-nums" :class="cell(r.linkLoss)">{{ fmt(r.linkLoss) }}</td>
-                <td class="px-4 py-2 text-right tabular-nums" :class="cell(r.decay)" :title="r.dropped ? `${fmtCompact(r.dropped)} on the ground` : ''">{{ fmt(r.decay) }}</td>
-                <td class="px-4 py-2 text-right font-extrabold tabular-nums text-slate-900">{{ fmt(r.total) }}</td>
-              </tr>
-            </tbody>
-          </table>
+      <Panel title="By room" subtitle="energy a tick lost in each room, by cause; darker is more; select a room for its detail" :icon="faTableCells">
+        <div class="-mx-1 overflow-x-auto px-1">
+          <div class="min-w-[520px]">
+            <Heatmap
+              label="Energy lost by room and cause" :rows="roomRows" :cols="ROOM_COLS" :values="roomCells" hue="rose"
+              show-values cell-height="28px" label-width="6.5rem" :legend="false" @row="$emit('open-room', $event)"
+            />
+          </div>
         </div>
+        <p class="mt-2.5 text-[11px] text-slate-500">
+          Loss columns share one scale (up to {{ fmt(lossMax) }}/t); <b>Lost</b> has its own; <b>Harvested</b> is darker the less
+          of the sources' energy was taken.
+        </p>
       </Panel>
 
       <Panel title="Idle creeps" subtitle="runs a tick that neither moved nor acted, by role" :icon="faBed">
@@ -142,6 +122,7 @@ import VitalTile from './VitalTile.vue';
 import LeakList from './LeakList.vue';
 import Panel from './Panel.vue';
 import Meter from './Meter.vue';
+import Heatmap from './Heatmap.vue';
 import { wasteReport, wasteSeries } from '../lib/waste.js';
 import { base, PALETTE } from '../lib/apex.js';
 import { fmtCompact, fmtInt } from '../lib/format.js';
@@ -161,7 +142,33 @@ const perDay = computed(() => (props.tickMs ? 86_400_000 / props.tickMs : null))
 
 const fmt = (v) => (v === null || v === undefined ? '—' : Number(v).toFixed(Math.abs(v) >= 100 ? 0 : 1));
 const pctOf = (v, of) => (of ? `${Math.round((v / of) * 100)}%` : '—');
-const cell = (v) => (v === null ? 'text-slate-300' : v >= 5 ? 'font-bold text-rose-600' : v >= 1 ? 'text-amber-600' : 'text-slate-400');
+
+// By room: each loss cause on one shared scale, the total on its own, and
+// harvested darker the less was taken.
+const ROOM_COLS = [
+  { key: 'harvest', label: 'Harvested', title: 'Harvested against source capacity' },
+  { key: 'unharvested', label: 'In sources', title: 'Left in the sources' },
+  { key: 'other', label: 'Unaccounted' },
+  { key: 'linkLoss', label: 'Links', title: 'Link losses' },
+  { key: 'decay', label: 'Decay', title: 'Decaying on the ground' },
+  { key: 'total', label: 'Lost', title: 'Lost in all' },
+];
+const roomRows = computed(() => report.value.rooms.map((r) => ({ key: r.name, label: r.name, sub: `RCL${r.rcl}` })));
+const lossMax = computed(() => Math.max(1, ...report.value.rooms.flatMap((r) => [r.unharvested || 0, r.other, r.linkLoss, r.decay])));
+const totalMax = computed(() => Math.max(1, ...report.value.rooms.map((r) => r.total)));
+const roomCells = computed(() => report.value.rooms.map((r) => {
+  const loss = (v, note) => (v === null ? null : { v, t: v / lossMax.value, text: v >= 0.05 ? fmt(v) : '·', note });
+  return [
+    r.harvestShare === null
+      ? { v: r.harvest, t: 0, text: fmt(r.harvest), note: 'source capacity not measured yet' }
+      : { v: r.harvestShare, t: 1 - r.harvestShare, text: `${Math.round(r.harvestShare * 100)}%`, note: `${fmt(r.harvest)} of ${fmt(r.cap)}/t` },
+    loss(r.unharvested, 'a tick left in the sources'),
+    loss(r.other, 'a tick unaccounted'),
+    loss(r.linkLoss, 'a tick lost in links'),
+    loss(r.decay, r.dropped ? `a tick; ${fmtCompact(r.dropped)} on the ground` : 'a tick'),
+    { v: r.total, t: r.total / totalMax.value, text: fmt(r.total), note: 'a tick lost in all' },
+  ];
+}));
 
 const topEnergy = computed(() => report.value.energy.items.find((i) => i.kind === 'lost' && i.perTick > 0) || null);
 
@@ -173,24 +180,24 @@ const tiles = computed(() => {
   const c = r.cpu;
   return [
     {
-      label: 'Energy lost', icon: faFire, value: fmt(e.lost), unit: '/t',
+      label: 'Energy lost', icon: faFire, gauge: true, value: fmt(e.lost), unit: '/t',
       sub: e.potential ? `${pctOf(e.lost, e.potential)} of ${fmt(e.potential)}/t ${e.capKnown ? 'the sources give' : 'coming in'}` : '',
       status: lostShare(e.lost, e.potential, 0.08, 0.15),
       meter: e.potential ? { value: e.lost, max: e.potential, status: lostShare(e.lost, e.potential, 0.08, 0.15), markers: [{ at: e.potential * 0.08, label: '8%' }] } : null,
     },
     {
-      label: 'Energy overhead', icon: faGears, value: fmt(e.overhead), unit: '/t',
+      label: 'Energy overhead', icon: faGears, gauge: true, value: fmt(e.overhead), unit: '/t',
       sub: 'freight and repairs: the price of running', status: 'neutral',
       meter: e.potential ? { value: e.overhead, max: e.potential, status: 'neutral' } : null,
     },
     {
-      label: 'CPU lost', icon: faMicrochip, value: c.lost.toFixed(2), unit: '/t',
+      label: 'CPU lost', icon: faMicrochip, gauge: true, value: c.lost.toFixed(2), unit: '/t',
       sub: r.measured ? `${pctOf(c.lost, c.used)} of ${c.used.toFixed(1)} used: idle creeps, full bucket` : 'not measured yet',
       status: r.measured ? lostShare(c.lost, c.used, 0.03, 0.08) : 'neutral',
       meter: r.measured && c.used ? { value: c.lost, max: c.used, status: lostShare(c.lost, c.used, 0.03, 0.08) } : null,
     },
     {
-      label: 'CPU overhead', icon: faGears, value: c.overhead.toFixed(1), unit: '/t',
+      label: 'CPU overhead', icon: faGears, gauge: true, value: c.overhead.toFixed(1), unit: '/t',
       sub: `${pctOf(c.overhead, c.used)} of the CPU used`, status: 'neutral',
       meter: c.used ? { value: c.overhead, max: c.used, status: 'neutral' } : null,
     },

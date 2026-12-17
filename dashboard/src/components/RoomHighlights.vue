@@ -32,7 +32,7 @@
 import { computed } from 'vue';
 import { faListOl, faArrowTrendDown, faArrowTrendUp, faGaugeSimple, faMicrochip, faStairs } from '@fortawesome/free-solid-svg-icons';
 import { fmtCompact, fmtSigned, fmtDuration } from '../lib/format.js';
-import { storedEnergy, progressEta } from '../lib/derive.js';
+import { storedEnergy, progressEta, upgradeStats } from '../lib/derive.js';
 
 const props = defineProps({
   rooms: { type: Array, default: () => [] },
@@ -55,8 +55,9 @@ const groups = computed(() => {
   const withDelta = owned.value.map((r) => ({ r, d: bankDelta(r.name) })).filter((x) => x.d !== null);
   const falling = withDelta.filter((x) => x.d < 0).sort((a, b) => a.d - b.d).slice(0, TOP);
   const rising = withDelta.filter((x) => x.d > 0).sort((a, b) => b.d - a.d).slice(0, TOP);
-  const rcl8 = owned.value.filter((r) => r.rcl >= 8).sort((a, b) => (a.upgradePerTick || 0) - (b.upgradePerTick || 0))
-    .filter((r) => (r.upgradePerTick || 0) < 14).slice(0, TOP);
+  const rate = (r) => upgradeStats(r, props.roomSeries[r.name]);
+  const rcl8 = owned.value.filter((r) => r.rcl >= 8).map((r) => ({ r, u: rate(r) }))
+    .filter((x) => x.u.recent < 14).sort((a, b) => a.u.recent - b.u.recent).slice(0, TOP);
   const cpu = [...owned.value].sort((a, b) => (b.cpuTotal || 0) - (a.cpuTotal || 0)).slice(0, TOP);
   const next = owned.value.filter((r) => r.rcl < 8)
     .map((r) => ({ r, e: progressEta(props.roomSeries[r.name], { progress: 'controller_progress', total: 'controller_progress_total', level: 'rcl' }) }))
@@ -73,7 +74,10 @@ const groups = computed(() => {
     },
     {
       key: 'upgrade', label: 'Upgrading least', icon: faGaugeSimple, fg: 'text-amber-600', empty: 'Every RCL8 room at the 15 cap.',
-      items: rcl8.map((r) => ({ name: r.name, value: `${(r.upgradePerTick || 0).toFixed(0)}/15`, note: r.budget ? `budget allows ${r.budget.allowance.toFixed(1)}, bank ${fmtCompact(r.budget.bank)}` : 'RCL8' })),
+      items: rcl8.map(({ r, u }) => ({
+        name: r.name, value: `${u.recent.toFixed(0)}/15`,
+        note: [r.budget ? `budget allows ${r.budget.allowance.toFixed(1)}` : null, u.gapShare >= 0.15 ? `stopped ${Math.round(u.gapShare * 100)}% of the range` : null].filter(Boolean).join(', ') || 'RCL8',
+      })),
     },
     {
       key: 'cpu', label: 'Most CPU', icon: faMicrochip, fg: 'text-slate-900', empty: 'No room CPU reported.',

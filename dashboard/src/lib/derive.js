@@ -413,3 +413,67 @@ export function economyAlerts({ data, history }) {
   }
   return alerts;
 }
+
+// ─── Upgrading: the rate a room holds, and the gaps in it (2026-12-17) ────────
+
+const RECENT_POINTS = 5;
+// The rate a room holds: its median over the last hour of history.
+const RECENT_MS = 3_600_000;
+// Gaps need this much history to mean anything.
+const GAP_MIN_POINTS = 30;
+// A point under this share of the room's usual rate counts as stopped.
+const GAP_SHARE = 0.3;
+// Gaps in at least this share of the range raise a warning.
+export const GAP_WARN = 0.15;
+
+const median = (v) => { const s = [...v].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
+
+/**
+ * A room's upgrading from its history, not the frame alone. The frame's
+ * upgradePerTick covers the last 20 ticks, so one replaced upgrader reads as
+ * 0 (W57S27 showed 0/15 while it ran 11-15 most of three hours).
+ *
+ * @returns {{ recent: number, usual: number|null, gapShare: number|null, gaps: number, points: number }}
+ *   recent: the median over the last hour (the frame's value with no history);
+ *   usual: the median over the range; gapShare: the share of points under 30% of usual.
+ */
+export function upgradeStats(room, series) {
+  const pts = (series || []).filter((p) => Number.isFinite(Number(p.upgrade_per_tick)));
+  const v = pts.map((p) => Number(p.upgrade_per_tick));
+  const frame = Number(room?.upgradePerTick) || 0;
+  if (v.length < RECENT_POINTS) return { recent: frame, usual: null, gapShare: null, gaps: 0, points: v.length };
+  const usual = median(v);
+  const lastTs = Number(pts.at(-1).ts);
+  const hour = pts.filter((p) => Number(p.ts) >= lastTs - RECENT_MS).map((p) => Number(p.upgrade_per_tick));
+  const recent = median(hour.length >= RECENT_POINTS ? hour : v.slice(-RECENT_POINTS));
+  // A room that barely upgrades has no gaps to speak of, and a short history
+  // has too few points to tell a gap from noise.
+  if (!(usual >= 3) || v.length < GAP_MIN_POINTS) return { recent, usual, gapShare: null, gaps: 0, points: v.length };
+  const gaps = v.filter((x) => x < usual * GAP_SHARE).length;
+  return { recent, usual, gapShare: gaps / v.length, gaps, points: v.length };
+}
+
+/**
+ * Rooms whose upgrading keeps stopping although nothing asks it to: the
+ * budget allows its usual rate (lib.budget, not the cause) and no rebuild is
+ * running. Left, the likely cause is an upgrader not replaced in time. A
+ * starved room's budget cuts upgrading on purpose (W59S24, 2026-12-17), and a
+ * rebuilding room spends elsewhere: neither is flagged.
+ */
+export function upgradeGapAlerts(rooms, roomSeries) {
+  const out = [];
+  for (const room of rooms || []) {
+    if (!room.owned) continue;
+    const u = upgradeStats(room, roomSeries?.[room.name]);
+    if (u.gapShare === null || u.gapShare < GAP_WARN) continue;
+    const allowance = room.budget ? Number(room.budget.allowance) : null;
+    if (allowance !== null && allowance < u.usual * 0.8) continue;
+    if (['staging', 'deconstructing', 'rebuilding'].includes(room.layout?.stage)) continue;
+    out.push({
+      level: 'warning', room: room.name, view: 'rooms',
+      title: `${room.name} upgrading keeps stopping`,
+      detail: `near 0 in ${u.gaps} of ${u.points} points (${Math.round(u.gapShare * 100)}%), usually ${u.usual.toFixed(0)}/t${allowance !== null ? `, budget allows ${allowance.toFixed(0)}` : ''}: an upgrader not replaced in time?`,
+    });
+  }
+  return out;
+}

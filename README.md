@@ -6,13 +6,16 @@ to **memory segment 0**, stores a history in SQLite, and shows:
 - **Overview**, read top to bottom in a few seconds:
   - **the verdict**: "All clear" or what needs you (distressed rooms, attacks,
     decaying controllers, starved rooms, CPU over target, the boost chain,
-    credits). Each item opens its room or the view that shows it;
+    credits, a room whose upgrading keeps stopping although its budget allows
+    its usual rate and no rebuild is running). Each item opens its room or the view that shows it;
   - **six vital signs**: GCL, CPU (with the bucket), waste, energy, rooms and credits, each with
     its state in a word (OK, Watch, Act), its limit and its trend. A tile opens
     its view;
   - **every room** as a tile, worst first: its state and why, stored energy
     and its change, and the controller (upgrade rate against the 15 cap at
-    RCL8, otherwise progress to the next level), with its bank over the range
+    RCL8, otherwise progress to the next level; the rate a room held over
+    the last hour, since one 20-tick frame reads 0 while an upgrader is
+    replaced), with its bank over the range
     as a sparkline, and its creeps: how many, and how many of each role as
     icons (a key above the tiles; a miner, lorry or upgrader the room lacks
     shows at 0 in red). A tile opens the room;

@@ -27,7 +27,7 @@ import { faTableCellsLarge } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 import Heatmap from './Heatmap.vue';
 import { fmtCompact, fmtSigned } from '../lib/format.js';
-import { storedEnergy, isStarved, towerFill, TOWERS_READY } from '../lib/derive.js';
+import { storedEnergy, isStarved, towerFill, upgradeStats, GAP_WARN, TOWERS_READY } from '../lib/derive.js';
 import { roomHealth, LEVEL_RANK, STATUS_WORD } from '../lib/health.js';
 
 const props = defineProps({
@@ -80,7 +80,13 @@ function cellsFor({ r, h }) {
     bank: { v: stored, text: fmtCompact(stored), status: isStarved(r) ? 'critical' : r.policy === 'deficit' ? 'warning' : 'good', note: r.policy || '' },
     trend: delta === null ? null : { v: delta, text: fmtSigned(delta), status: delta < 0 && -delta > Math.max(1000, stored * 0.1) ? 'warning' : 'good' },
     ctl: r.rcl >= 8
-      ? { v: r.upgradePerTick || 0, text: `${(r.upgradePerTick || 0).toFixed(0)}/15`, status: (r.upgradePerTick || 0) >= 14 ? 'good' : (r.upgradePerTick || 0) < 1 ? 'critical' : 'warning', note: 'upgrade a tick against the cap' }
+      ? (() => {
+        // Held over the last few points, not the frame's 20 ticks (an
+        // upgrader being replaced reads as 0); gaps noted.
+        const u = upgradeStats(r, props.roomSeries[r.name]);
+        const gaps = u.gapShare !== null && u.gapShare >= GAP_WARN ? `, stopped ${Math.round(u.gapShare * 100)}% of the range` : '';
+        return { v: u.recent, text: `${u.recent.toFixed(0)}/15`, status: u.recent >= 14 && !gaps ? 'good' : u.recent < 1 ? 'critical' : 'warning', note: `upgrade a tick against the cap${u.usual !== null ? `, usually ${u.usual.toFixed(0)}` : ''}${gaps}` };
+      })()
       : { v: r.controllerProgressTotal ? r.controllerProgress / r.controllerProgressTotal : 0, text: `${Math.round((r.controllerProgressTotal ? r.controllerProgress / r.controllerProgressTotal : 0) * 100)}%`, status: 'good', note: `to RCL ${r.rcl + 1}` },
     towers: tf === null ? null : { v: tf, text: fmtCompact(Math.round(tf)), status: tf < TOWERS_READY ? (r.hostiles > 0 ? 'critical' : 'warning') : 'good', note: `${r.towerCount} tower${r.towerCount === 1 ? '' : 's'}` },
     cpu: { v: r.cpuTotal || 0, text: (r.cpuTotal || 0).toFixed(1), status: medianCpu.value && (r.cpuTotal || 0) > medianCpu.value * 2 ? 'warning' : 'good', note: `median ${medianCpu.value.toFixed(1)}` },

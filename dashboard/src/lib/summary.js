@@ -3,7 +3,7 @@
 // derive.js (alerts, ETAs, CPU, credits, limits), health.js (room states),
 // status.js (OK / Watch / Act), waste.js and migration.js.
 
-import { buildAlerts, currentEta, trueCpu, creditBurn, limitingFactors, storedEnergy, CREDIT_FLOOR } from './derive.js';
+import { buildAlerts, currentEta, trueCpu, creditBurn, limitingFactors, storedEnergy, upgradeStats, upgradeGapAlerts, CREDIT_FLOOR } from './derive.js';
 import { roomHealth, worst, STATUS_WORD } from './health.js';
 import { cpuStatus, bucketStatus, creditsStatus, energyStatus, wasteStatus, isShort, underCapRooms } from './status.js';
 import { wasteReport } from './waste.js';
@@ -67,7 +67,7 @@ export function buildSummary({ data, history = [], roomSeries = {}, range = '', 
     migration: migration.alerts.reduce((l, a) => worst(l, a.level === 'info' ? 'good' : a.level), 'good'),
   };
 
-  const alerts = [...buildAlerts({ data: d, history }), ...migration.alerts]
+  const alerts = [...buildAlerts({ data: d, history }), ...migration.alerts, ...upgradeGapAlerts(owned, roomSeries)]
     .sort((a, b) => ALERT_ORDER[a.level] - ALERT_ORDER[b.level])
     .map((a) => ({ level: a.level, title: a.title, detail: a.detail, room: a.room || null, area: a.view || (a.room ? 'rooms' : null) }));
   const actionable = alerts.filter((a) => a.level !== 'info');
@@ -92,7 +92,10 @@ export function buildSummary({ data, history = [], roomSeries = {}, range = '', 
         policy: r.policy || null, gclFocus: !!r.gclFocus,
         bank: Math.round(storedEnergy(r)), bankChange: bankChange(r.name),
         spawnFill: r.energyCapacity ? r2(r.energy / r.energyCapacity) : null,
-        upgradePerTick: r1(r.upgradePerTick || 0),
+        // Held over the last few points; the frame's 20 ticks read 0 while an
+        // upgrader is replaced. upgradeGaps: share of the range near 0.
+        upgradePerTick: r1(upgradeStats(r, roomSeries[r.name]).recent),
+        upgradeGaps: r2(upgradeStats(r, roomSeries[r.name]).gapShare),
         controller: r.rcl >= 8 ? null : r2(r.controllerProgressTotal ? r.controllerProgress / r.controllerProgressTotal : 0),
         harvestShare: r.harvestCap ? r2(Math.min(1, (harvest || 0) / r.harvestCap)) : null,
         cpu: r2(r.cpuTotal || 0), hostiles: r.hostiles || 0,

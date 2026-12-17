@@ -90,7 +90,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import Meter from './Meter.vue';
 import { fmtCompact, fmtSigned } from '../lib/format.js';
-import { storedEnergy } from '../lib/derive.js';
+import { storedEnergy, upgradeStats } from '../lib/derive.js';
 import { roomHealth, LEVEL_RANK } from '../lib/health.js';
 import { roleChips, roleInfo } from '../lib/roles.js';
 
@@ -131,7 +131,9 @@ function spark(name) {
 
 function controller(r) {
   if (r.rcl >= 8) {
-    const rate = Number(r.upgradePerTick) || 0;
+    // The rate it holds over the last few points: one frame reads 0 whenever
+    // an upgrader is being replaced.
+    const rate = upgradeStats(r, props.roomSeries[r.name]).recent;
     return {
       label: 'upgrade', value: rate, max: RCL8_CAP, display: `${rate.toFixed(rate % 1 ? 1 : 0)} / ${RCL8_CAP}`,
       // Under the cap is what "What limits GCL" counts against energy.

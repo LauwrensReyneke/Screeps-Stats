@@ -218,7 +218,7 @@ import LayoutView from './components/LayoutView.vue';
 import ErrorBoundary from './components/ErrorBoundary.vue';
 import { isDark } from './lib/theme.js';
 import { fmtInt, fmtCompact, fmtDuration, fmtBytes, fmtSigned } from './lib/format.js';
-import { buildAlerts, currentEta, etaTrend, msPerTick, trueCpu, creditBurn, limitingFactors, storedEnergy, CREDIT_FLOOR } from './lib/derive.js';
+import { buildAlerts, currentEta, etaTrend, msPerTick, trueCpu, creditBurn, limitingFactors, storedEnergy, upgradeStats, upgradeGapAlerts, CREDIT_FLOOR } from './lib/derive.js';
 import { roomHealth, worst } from './lib/health.js';
 import { wasteReport } from './lib/waste.js';
 import { migrationReport } from './lib/migration.js';
@@ -521,9 +521,11 @@ const roomsTiles = computed(() => {
   const falling = deltas.filter((x) => x < 0).length;
   const net = deltas.reduce((s, x) => s + x, 0);
   const rcl8 = owned.filter((r) => r.rcl >= 8);
-  // Within 1 of the cap counts as at it: the measured rate wobbles 14-15.
-  const atCap = rcl8.filter((r) => (r.upgradePerTick || 0) >= 14).length;
-  const under = rcl8.filter((r) => (r.upgradePerTick || 0) < 14).sort((a, b) => (a.upgradePerTick || 0) - (b.upgradePerTick || 0));
+  // The rate each holds over the last few points (one frame reads 0 while an
+  // upgrader is replaced); within 1 of the cap counts as at it.
+  const held = (r) => upgradeStats(r, roomSeries.value[r.name]).recent;
+  const atCap = rcl8.filter((r) => held(r) >= 14).length;
+  const under = rcl8.filter((r) => held(r) < 14).sort((a, b) => held(a) - held(b));
   const ready = owned.filter((r) => r.energyCapacity && r.energy / r.energyCapacity >= 0.7).length;
   const low = owned.filter((r) => r.energyCapacity && r.energy / r.energyCapacity < 0.7).sort((a, b) => a.energy / a.energyCapacity - b.energy / b.energyCapacity);
   const capShare = rcl8.length ? atCap / rcl8.length : 1;
@@ -543,7 +545,7 @@ const roomsTiles = computed(() => {
     },
     {
       label: 'Upgrading at the cap', icon: faArrowTrendUp, gauge: true, status: capStatus, value: `${atCap} / ${rcl8.length}`,
-      sub: under.length ? `lowest: ${under.slice(0, 3).map((r) => `${r.name} ${(r.upgradePerTick || 0).toFixed(0)}`).join(', ')}` : 'every RCL8 room at 15',
+      sub: under.length ? `lowest: ${under.slice(0, 3).map((r) => `${r.name} ${held(r).toFixed(0)}`).join(', ')}` : 'every RCL8 room at 15',
       meter: { value: atCap, max: Math.max(1, rcl8.length), status: capStatus },
     },
     {
@@ -836,6 +838,7 @@ const ALERT_ORDER = { critical: 0, warning: 1, info: 2 };
 const alerts = computed(() => [
   ...buildAlerts({ data: data.value ? { ...data.value, rooms: rooms.value } : null, history: history.value }),
   ...migration.value.alerts,
+  ...upgradeGapAlerts(ownedRooms.value, roomSeries.value),
 ].sort((a, b) => ALERT_ORDER[a.level] - ALERT_ORDER[b.level]));
 // ── Overview vitals: one tile per area, each going to its view ────────────
 const energyTotal = computed(() => data.value?.global?.energy?.total || null);

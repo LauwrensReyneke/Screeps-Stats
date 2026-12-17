@@ -13,6 +13,7 @@
           :label="`CPU by ${by} over time`" hue="amber" :rows="rows" :cols="cols" :values="values" :head-every="headEvery"
           cell-height="18px" label-width="7.5rem" head-align="text-left" :row-click="false"
           :format="(v) => (+v).toFixed(2)" legend="CPU a tick"
+          alt="lines" pref-key="cpuHeatmap" :up-good="false"
         />
       </div>
     </div>

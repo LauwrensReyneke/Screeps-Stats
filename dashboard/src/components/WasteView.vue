@@ -81,6 +81,7 @@
             <Heatmap
               label="Energy lost by room and cause" :rows="roomRows" :cols="ROOM_COLS" :values="roomCells" hue="rose"
               show-values cell-height="28px" label-width="6.5rem" :legend="false" @row="$emit('open-room', $event)"
+              alt="bars" pref-key="wasteRooms" :bar-cols="['unharvested', 'other', 'linkLoss', 'decay']" :format="(v) => (+v).toFixed(1)"
             />
           </div>
         </div>

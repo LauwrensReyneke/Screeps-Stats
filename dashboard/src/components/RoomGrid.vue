@@ -117,7 +117,7 @@ function controller(r) {
     return {
       label: 'upgrade', value: rate, max: RCL8_CAP, display: `${rate.toFixed(rate % 1 ? 1 : 0)} / ${RCL8_CAP}`,
       // Under the cap is what "What limits GCL" counts against energy.
-      status: rate >= RCL8_CAP - 0.5 ? 'good' : 'warning',
+      status: rate >= RCL8_CAP - 1 ? 'good' : 'warning',
     };
   }
   const pct = r.controllerProgressTotal ? Math.min(1, r.controllerProgress / r.controllerProgressTotal) : 0;

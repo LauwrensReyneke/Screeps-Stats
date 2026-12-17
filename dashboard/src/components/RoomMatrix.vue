@@ -13,7 +13,7 @@
     <div class="-mx-1 overflow-x-auto px-1">
       <div class="min-w-[640px]">
         <Heatmap
-          label="Room health matrix" scale="status" show-values cell-height="30px" label-width="6.5rem"
+          label="Room health matrix" scale="status" show-values cell-height="30px" label-width="6.5rem" alt="list" pref-key="roomMatrix"
           :rows="rowsOut" :cols="cols" :values="values" @row="$emit('open', $event)"
         />
       </div>
@@ -80,7 +80,7 @@ function cellsFor({ r, h }) {
     bank: { v: stored, text: fmtCompact(stored), status: isStarved(r) ? 'critical' : r.policy === 'deficit' ? 'warning' : 'good', note: r.policy || '' },
     trend: delta === null ? null : { v: delta, text: fmtSigned(delta), status: delta < 0 && -delta > Math.max(1000, stored * 0.1) ? 'warning' : 'good' },
     ctl: r.rcl >= 8
-      ? { v: r.upgradePerTick || 0, text: `${(r.upgradePerTick || 0).toFixed(0)}/15`, status: (r.upgradePerTick || 0) >= 14.5 ? 'good' : (r.upgradePerTick || 0) < 1 ? 'critical' : 'warning', note: 'upgrade a tick against the cap' }
+      ? { v: r.upgradePerTick || 0, text: `${(r.upgradePerTick || 0).toFixed(0)}/15`, status: (r.upgradePerTick || 0) >= 14 ? 'good' : (r.upgradePerTick || 0) < 1 ? 'critical' : 'warning', note: 'upgrade a tick against the cap' }
       : { v: r.controllerProgressTotal ? r.controllerProgress / r.controllerProgressTotal : 0, text: `${Math.round((r.controllerProgressTotal ? r.controllerProgress / r.controllerProgressTotal : 0) * 100)}%`, status: 'good', note: `to RCL ${r.rcl + 1}` },
     towers: tf === null ? null : { v: tf, text: fmtCompact(Math.round(tf)), status: tf < TOWERS_READY ? (r.hostiles > 0 ? 'critical' : 'warning') : 'good', note: `${r.towerCount} tower${r.towerCount === 1 ? '' : 's'}` },
     cpu: { v: r.cpuTotal || 0, text: (r.cpuTotal || 0).toFixed(1), status: medianCpu.value && (r.cpuTotal || 0) > medianCpu.value * 2 ? 'warning' : 'good', note: `median ${medianCpu.value.toFixed(1)}` },

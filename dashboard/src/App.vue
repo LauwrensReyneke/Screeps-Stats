@@ -76,6 +76,7 @@
 
         <!-- ── Rooms: every room, sortable ───────────────────────────────── -->
         <template v-else-if="view === 'rooms'">
+          <RoomHighlights id="sec-highlights" class="fold rise" style="animation-delay: 25ms" :rooms="rooms" :roomSeries="roomSeries" :rangeLabel="rangeLabel" @open="openRoom" />
           <Fold id="sec-matrix" title="Room health matrix" :icon="faTableCells" class="rise" style="animation-delay: 30ms">
             <RoomMatrix :rooms="rooms" :roomSeries="roomSeries" :ledger="data.global?.energy?.rooms || {}" @open="openRoom" />
           </Fold>
@@ -191,6 +192,7 @@ import CpuHeatmap from './components/CpuHeatmap.vue';
 import MigrationTracker from './components/MigrationTracker.vue';
 import ControlsView from './components/ControlsView.vue';
 import AreaCards from './components/AreaCards.vue';
+import RoomHighlights from './components/RoomHighlights.vue';
 import ForecastStrip from './components/ForecastStrip.vue';
 import ChangesStrip from './components/ChangesStrip.vue';
 import CommandPalette from './components/CommandPalette.vue';
@@ -501,6 +503,57 @@ const gaugeTilesFor = (v) => gaugesFor(v).map((g) => ({
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+// Rooms' headline numbers: how many are healthy, what they bank and which
+// way, how many RCL8 rooms upgrade at the cap, how many can spawn.
+const roomsTiles = computed(() => {
+  const owned = ownedRooms.value;
+  if (!owned.length) return [];
+  const n = owned.length;
+  const healthy = owned.filter((r) => roomHealth(r).level === 'good').length;
+  const firstIssue = owned.map((r) => ({ r, h: roomHealth(r) })).find((x) => x.h.level !== 'good');
+  const bank = owned.reduce((s, r) => s + storedEnergy(r), 0);
+  const deltas = owned.map((r) => {
+    const sr = roomSeries.value[r.name];
+    if (!sr || sr.length < 2) return null;
+    const val = (p) => (p.storage_energy || 0) + (p.terminal_energy || 0);
+    return val(sr.at(-1)) - val(sr[0]);
+  }).filter((x) => x !== null);
+  const falling = deltas.filter((x) => x < 0).length;
+  const net = deltas.reduce((s, x) => s + x, 0);
+  const rcl8 = owned.filter((r) => r.rcl >= 8);
+  // Within 1 of the cap counts as at it: the measured rate wobbles 14-15.
+  const atCap = rcl8.filter((r) => (r.upgradePerTick || 0) >= 14).length;
+  const under = rcl8.filter((r) => (r.upgradePerTick || 0) < 14).sort((a, b) => (a.upgradePerTick || 0) - (b.upgradePerTick || 0));
+  const ready = owned.filter((r) => r.energyCapacity && r.energy / r.energyCapacity >= 0.7).length;
+  const low = owned.filter((r) => r.energyCapacity && r.energy / r.energyCapacity < 0.7).sort((a, b) => a.energy / a.energyCapacity - b.energy / b.energyCapacity);
+  const capShare = rcl8.length ? atCap / rcl8.length : 1;
+  const healthStatus = healthy === n ? 'good' : roomsStatus.value;
+  const capStatus = capShare >= 0.8 ? 'good' : capShare >= 0.5 ? 'warning' : 'critical';
+  const readyStatus = ready >= n - 1 ? 'good' : ready >= n - 3 ? 'warning' : 'critical';
+  return [
+    {
+      label: 'Healthy', icon: faTableCells, gauge: true, status: healthStatus, value: `${healthy} / ${n}`,
+      sub: firstIssue ? `${firstIssue.r.name}: ${firstIssue.h.reasons[0].text}` : 'nothing flagged',
+      meter: { value: healthy, max: n, status: healthStatus },
+    },
+    {
+      label: 'Banked', icon: faBatteryHalf, status: falling > n / 2 ? 'warning' : 'neutral', value: fmtCompact(bank),
+      sub: `${fmtSigned(net)} over ${range.value} · ${plural(falling, 'room')} falling`,
+      spark: roomsSum((p) => (p.storage_energy || 0) + (p.terminal_energy || 0)),
+    },
+    {
+      label: 'Upgrading at the cap', icon: faArrowTrendUp, gauge: true, status: capStatus, value: `${atCap} / ${rcl8.length}`,
+      sub: under.length ? `lowest: ${under.slice(0, 3).map((r) => `${r.name} ${(r.upgradePerTick || 0).toFixed(0)}`).join(', ')}` : 'every RCL8 room at 15',
+      meter: { value: atCap, max: Math.max(1, rcl8.length), status: capStatus },
+    },
+    {
+      label: 'Spawns ready', icon: faUsers, gauge: true, status: readyStatus, value: `${ready} / ${n}`,
+      sub: low.length ? `lowest: ${low.slice(0, 3).map((r) => `${r.name} ${Math.round((r.energy / r.energyCapacity) * 100)}%`).join(', ')}` : 'every room 70% or more',
+      meter: { value: ready, max: n, status: readyStatus },
+    },
+  ];
+});
+
 // Growth's gauges: how far to the next level, how much of the upgrading is
 // boosted, and the boost stock against its target.
 const growthTiles = computed(() => {
@@ -553,6 +606,7 @@ function summaryFor(v) {
       status: roomsStatus.value,
       headline: flagged.length ? `${plural(flagged.length, 'room')} of ${ownedRooms.value.length} to look at` : `All ${ownedRooms.value.length} rooms healthy`,
       detail: flagged.map((x) => `${x.r.name}: ${x.h.reasons[0].text}`).join(' · '),
+      tiles: roomsTiles.value,
     };
   }
   if (v === 'layout') {
@@ -671,6 +725,7 @@ const sections = computed(() => ({
     { id: 'sec-map', label: 'Room map' },
   ],
   rooms: [
+    { id: 'sec-highlights', label: 'Highlights' },
     { id: 'sec-matrix', label: 'Health matrix', status: roomsStatus.value },
     { id: 'sec-timeline', label: 'Over time' },
     { id: 'sec-table', label: 'Every room' },
@@ -1104,7 +1159,7 @@ const previews = computed(() => {
 
 // ── Search: every view, section, room, setting and action ─────────────────
 const SECTION_LABELS = {
-  'sec-matrix': ['rooms', 'Room health matrix'], 'sec-timeline': ['rooms', 'Rooms over time'], 'sec-table': ['rooms', 'Every room (table)'],
+  'sec-highlights': ['rooms', 'Room highlights'], 'sec-matrix': ['rooms', 'Room health matrix'], 'sec-timeline': ['rooms', 'Rooms over time'], 'sec-table': ['rooms', 'Every room (table)'],
   'sec-gcl': ['growth', 'GCL push'], 'sec-chem': ['growth', 'Boost chemistry'], 'sec-power': ['growth', 'Power'], 'sec-colonies': ['growth', 'Colonisation'],
   'sec-energy': ['economy', 'Where the energy goes'], 'sec-policy': ['economy', 'Room policy'], 'sec-buffers': ['economy', 'Buffers'],
   'sec-remote': ['economy', 'Remote mining'], 'sec-colony': ['economy', 'Colony over time'],

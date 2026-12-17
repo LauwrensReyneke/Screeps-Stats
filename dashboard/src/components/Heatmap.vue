@@ -6,6 +6,69 @@
        Every cell carries its value as text (title, and printed when there is
        room), so the colour is never the only way to read it. -->
   <div ref="rootEl" class="relative" @mouseleave="hover = null">
+    <!-- The same numbers as a plainer chart: lines over time, bars of a
+         breakdown, or a list of what is wrong. Remembered per chart. -->
+    <div v-if="alt" class="mb-2 flex items-center justify-end gap-2">
+      <span class="text-[11px] font-semibold text-slate-400">Show as</span>
+      <TabSwitch v-model="mode" :tabs="[{ key: 'heatmap', label: 'Heatmap' }, { key: alt, label: ALT_LABEL[alt] }]" />
+    </div>
+
+    <!-- ── Lines: one small line per row, its value now and its change ──── -->
+    <ul v-if="mode === 'lines'" class="flex flex-col divide-y divide-slate-100" :aria-label="`${label} as lines`">
+      <li class="grid items-end gap-3 pb-1 text-[10px] font-bold uppercase tracking-wide text-slate-400" :style="{ gridTemplateColumns: linesGrid }">
+        <span></span><span>{{ cols[0]?.title || cols[0]?.label }} → {{ cols.at(-1)?.title || cols.at(-1)?.label }}</span>
+        <span class="text-right">Now</span><span class="text-right">{{ scale === 'diverging' ? 'Net' : 'Change' }}</span>
+      </li>
+      <li v-for="(r, i) in rows" :key="r.key" class="grid items-center gap-3 py-1" :style="{ gridTemplateColumns: linesGrid }">
+        <button v-if="rowClick" type="button" class="min-w-0 truncate text-left text-xs font-bold text-slate-800 hover:text-indigo-600 hover:underline" @click="$emit('row', r.key)">
+          {{ r.label }}<span v-if="r.sub" class="ml-1 text-[10px] font-semibold text-slate-400">{{ r.sub }}</span>
+        </button>
+        <span v-else class="min-w-0 truncate text-xs font-bold text-slate-800">{{ r.label }}<span v-if="r.sub" class="ml-1 text-[10px] font-semibold text-slate-400">{{ r.sub }}</span></span>
+        <svg viewBox="0 0 100 28" preserveAspectRatio="none" class="h-8 w-full overflow-visible" role="img" :aria-label="`${r.label}: ${lineSummary(i)}`">
+          <line v-if="lineZero !== null" x1="0" x2="100" :y1="lineZero" :y2="lineZero" class="stroke-slate-300" stroke-width="1" vector-effect="non-scaling-stroke" stroke-dasharray="2 2" />
+          <polyline v-if="linePoints(i)" :points="linePoints(i)" fill="none" stroke-width="1.75" vector-effect="non-scaling-stroke" stroke-linejoin="round" :style="{ stroke: `rgb(var(--c-${hue}-500))` }" />
+        </svg>
+        <span class="text-right text-xs font-bold tabular-nums text-slate-900">{{ lineNow(i) }}</span>
+        <span class="text-right text-xs font-bold tabular-nums" :class="changeClass(i)">{{ lineChange(i) }}</span>
+      </li>
+    </ul>
+
+    <!-- ── Bars: each row's breakdown as one stacked bar, one scale ──────── -->
+    <div v-else-if="mode === 'bars'" :aria-label="`${label} as bars`">
+      <ul class="flex flex-col gap-1.5">
+        <li v-for="(r, i) in rows" :key="r.key" class="grid items-center gap-3" :style="{ gridTemplateColumns: `${labelWidth} 1fr 4.5rem` }">
+          <button v-if="rowClick" type="button" class="min-w-0 truncate text-left text-xs font-bold text-slate-800 hover:text-indigo-600 hover:underline" @click="$emit('row', r.key)">
+            {{ r.label }}<span v-if="r.sub" class="ml-1 text-[10px] font-semibold text-slate-400">{{ r.sub }}</span>
+          </button>
+          <span v-else class="min-w-0 truncate text-xs font-bold text-slate-800">{{ r.label }}</span>
+          <span class="flex h-4 w-full gap-[2px] overflow-hidden rounded" :title="barTitle(i)">
+            <span v-for="seg in barSegs(i)" :key="seg.key" class="h-full first:rounded-l last:rounded-r" :style="{ width: `${(seg.v / barMax) * 100}%`, background: seg.color }"></span>
+          </span>
+          <span class="text-right text-xs font-bold tabular-nums text-slate-900">{{ format(barTotal(i)) }}</span>
+        </li>
+      </ul>
+      <ul class="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+        <li v-for="g in barGroups" :key="g.key" class="flex items-center gap-1.5"><span class="size-2.5 rounded-sm" :style="{ background: g.color }"></span>{{ g.label }}</li>
+      </ul>
+    </div>
+
+    <!-- ── List: what is not OK, room by room, in words ─────────────────── -->
+    <div v-else-if="mode === 'list'" :aria-label="`${label} as a list`">
+      <ul class="flex flex-col divide-y divide-slate-100">
+        <li v-for="x in listRows.flagged" :key="x.row.key" class="flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5">
+          <button type="button" class="w-24 shrink-0 truncate text-left text-sm font-bold text-slate-900 hover:text-indigo-600 hover:underline" @click="$emit('row', x.row.key)">{{ x.row.label }}</button>
+          <span v-for="c in x.cells" :key="c.col" class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold" :class="c.status === 'critical' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'" :title="c.note || ''">
+            {{ c.col }} {{ c.text }}<span v-if="c.note" class="font-semibold opacity-75">· {{ c.note }}</span>
+          </span>
+        </li>
+        <li v-if="!listRows.flagged.length" class="py-2 text-sm text-slate-500">Nothing out of line.</li>
+      </ul>
+      <p v-if="listRows.fine.length" class="mt-2 text-xs text-slate-500">
+        <b class="text-emerald-600">All fine:</b> {{ listRows.fine.map((r) => r.label).join(', ') }}
+      </p>
+    </div>
+
+    <template v-else>
     <div class="grid gap-[2px]" :style="{ gridTemplateColumns: `${labelWidth} repeat(${cols.length}, minmax(0, 1fr))` }" role="table" :aria-label="label">
       <!-- column heads -->
       <div role="columnheader"></div>
@@ -61,11 +124,15 @@
         <span v-if="legend !== true">{{ legend }}</span>
       </template>
     </div>
+    </template>
   </div>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue';
+import TabSwitch from './TabSwitch.vue';
+import { usePref } from '../lib/prefs.js';
+import { SERIES_COLORS } from '../lib/apex.js';
 
 const props = defineProps({
   label: { type: String, default: 'heatmap' },
@@ -92,7 +159,19 @@ const props = defineProps({
   // true, or a caption shown beside the scale.
   legend: { type: [Boolean, String], default: true },
   rowClick: { type: Boolean, default: true },
+  // A plainer chart to switch to: 'lines' (rows over time), 'bars' (an
+  // additive breakdown per row), 'list' (status cells: what is not OK).
+  alt: { type: String, default: null },
+  // Bars: the columns that add up (by key); the rest are left out.
+  barCols: { type: Array, default: null },
+  // Lines: is a rise good (true), bad (false), or neither (null)?
+  upGood: { type: Boolean, default: null },
+  // Where the chosen view is remembered; the label by default.
+  prefKey: { type: String, default: '' },
 });
+
+const ALT_LABEL = { lines: 'Lines', bars: 'Bars', list: 'List' };
+const mode = usePref(`chartAs.${props.prefKey || props.label}`, 'heatmap');
 defineEmits(['row']);
 
 const NONE = 'rgb(var(--c-slate-100))';
@@ -166,6 +245,93 @@ const legendGradient = computed(() => (props.scale === 'diverging'
   : `linear-gradient(90deg, ${seq(0, props.hue)}, ${seq(1, props.hue)})`));
 
 const hover = ref(null);
+// ── Lines ──────────────────────────────────────────────────────────────────
+const linesGrid = computed(() => `${props.labelWidth} 1fr 4.5rem 4.5rem`);
+const rowValues = (i) => props.cols.map((_, j) => cell(i, j)?.v).map((v) => (Number.isFinite(v) ? v : null));
+// Each row on its own scale, so its shape shows (on one shared scale a 3K
+// swing in a 50K bank was a flat line); never narrower than a tenth of the
+// whole range, so a quiet row stays quiet. Now and Change carry the numbers.
+const globalSpan = computed(() => {
+  const v = finite.value;
+  return v.length ? (Math.max(...v) - Math.min(...v)) || 1 : 1;
+});
+function rowRange(i) {
+  const v = rowValues(i).filter((x) => x !== null);
+  if (!v.length) return [0, 1];
+  if (props.scale === 'diverging') {
+    const m = Math.max(globalSpan.value * 0.05, ...v.map(Math.abs));
+    return [-m, m];
+  }
+  const lo = Math.min(...v);
+  const hi = Math.max(...v);
+  const span = Math.max(hi - lo, globalSpan.value * 0.1);
+  const mid = (lo + hi) / 2;
+  return [mid - span / 2, mid + span / 2];
+}
+const yOf = (v, [lo, hi]) => 26 - ((v - lo) / (hi - lo)) * 24;
+// The zero line of a row that crosses zero (bank change).
+const lineZero = computed(() => (props.scale === 'diverging' ? 14 : null));
+function linePoints(i) {
+  const v = rowValues(i);
+  const n = v.length;
+  const range = rowRange(i);
+  const pts = v.map((x, j) => (x === null ? null : `${n > 1 ? ((j / (n - 1)) * 100).toFixed(1) : 50},${yOf(x, range).toFixed(1)}`)).filter(Boolean);
+  return pts.length > 1 ? pts.join(' ') : null;
+}
+const lastOf = (i) => rowValues(i).filter((x) => x !== null).at(-1);
+const firstOf = (i) => rowValues(i).find((x) => x !== null);
+const lineNow = (i) => (lastOf(i) === undefined ? '—' : props.format(lastOf(i)));
+function changeOf(i) {
+  const v = rowValues(i).filter((x) => x !== null);
+  if (v.length < 2) return null;
+  return props.scale === 'diverging' ? v.reduce((s, x) => s + x, 0) : v.at(-1) - v[0];
+}
+function lineChange(i) {
+  const d = changeOf(i);
+  if (d === null) return '—';
+  return `${d > 0 ? '+' : d < 0 ? '−' : '±'}${props.format(Math.abs(d))}`;
+}
+function changeClass(i) {
+  const d = changeOf(i);
+  if (!d || props.upGood === null) return 'text-slate-500';
+  return (d > 0) === props.upGood ? 'text-emerald-600' : 'text-rose-600';
+}
+const lineSummary = (i) => `now ${lineNow(i)}, ${props.scale === 'diverging' ? 'net' : 'change'} ${lineChange(i)}${firstOf(i) !== undefined ? `, from ${props.format(firstOf(i))}` : ''}`;
+
+// ── Bars ───────────────────────────────────────────────────────────────────
+// Fixed colour per column, in order; past eight they fold into "Other".
+const MAX_GROUPS = 8;
+const barColIdx = computed(() => props.cols.map((c, j) => ({ c, j })).filter(({ c }) => !props.barCols || props.barCols.includes(c.key)));
+const barGroups = computed(() => {
+  const cols = barColIdx.value;
+  const keep = cols.length > MAX_GROUPS ? cols.slice(0, MAX_GROUPS - 1) : cols;
+  const groups = keep.map(({ c, j }, k) => ({ key: c.key, label: c.title || c.label, js: [j], color: SERIES_COLORS[k % SERIES_COLORS.length] }));
+  if (cols.length > MAX_GROUPS) groups.push({ key: '_other', label: `Other (${cols.slice(MAX_GROUPS - 1).map(({ c }) => c.label).join(', ')})`, js: cols.slice(MAX_GROUPS - 1).map(({ j }) => j), color: SERIES_COLORS.at(-1) });
+  return groups;
+});
+function barSegs(i) {
+  return barGroups.value.map((g) => ({ key: g.key, color: g.color, label: g.label, v: g.js.reduce((s, j) => s + Math.max(0, Number(cell(i, j)?.v) || 0), 0) })).filter((x) => x.v > 0);
+}
+const barTotal = (i) => barSegs(i).reduce((s, x) => s + x.v, 0);
+const barMax = computed(() => Math.max(1e-9, ...props.rows.map((_, i) => barTotal(i))));
+const barTitle = (i) => `${props.rows[i].label}: ${barSegs(i).map((x) => `${x.label} ${props.format(x.v)}`).join(', ') || 'nothing'}`;
+
+// ── List ───────────────────────────────────────────────────────────────────
+const listRows = computed(() => {
+  const flagged = [];
+  const fine = [];
+  props.rows.forEach((r, i) => {
+    const cells = props.cols.map((c, j) => ({ col: c.label, ...(cell(i, j) || {}) }))
+      .filter((c) => c.status === 'warning' || c.status === 'critical')
+      .filter((c) => c.col.toLowerCase() !== 'health')
+      .sort((a, b) => (a.status === 'critical' ? -1 : 0) - (b.status === 'critical' ? -1 : 0));
+    if (cells.length) flagged.push({ row: r, cells });
+    else fine.push(r);
+  });
+  flagged.sort((a, b) => b.cells.filter((c) => c.status === 'critical').length - a.cells.filter((c) => c.status === 'critical').length || b.cells.length - a.cells.length);
+  return { flagged, fine };
+});
+
 const rootEl = ref(null);
 function onEnter(e, i, j) {
   const r = e.currentTarget.getBoundingClientRect();

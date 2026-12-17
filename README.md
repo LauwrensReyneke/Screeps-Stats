@@ -25,7 +25,11 @@ to **memory segment 0**, stores a history in SQLite, and shows:
     upgrading and CPU), also flagged on the vital and room tiles;
   - **every area**: one card per view with its verdict, its numbers, its
     trend and its biggest issue, which opens the section it is about.
-- **Rooms:** a **health matrix** (every room against spawn fill, bank, bank
+- **Rooms:** an overview first, so the charts below are optional: healthy
+  rooms, the bank and its change, RCL8 rooms upgrading at the cap (14 or
+  more of 15), spawns ready; then **highlights**, the top rooms for each
+  question (bank falling, bank growing, upgrading least, most CPU, levels
+  next). Then a **health matrix** (every room against spawn fill, bank, bank
   trend, controller, harvest, towers, CPU and threat, coloured OK, Watch or
   Act with the value in each cell, worst room first); **rooms over time**, a
   heatmap of each room's bank, bank change, upgrade rate, spawn fill or CPU
@@ -66,6 +70,11 @@ to **memory segment 0**, stores a history in SQLite, and shows:
   and built; *Plan*; *Now*), where its rebuild stands, what moving costs and
   saves, the CPU pilot, and buttons to start, pause, resume or stop a room's
   rebuild and to show its plan in the game.
+
+Every heatmap can switch to a plainer chart (remembered per chart): the
+health matrix to a **list** of what is not OK, room by room; rooms and CPU
+over time to **lines**, one per row with its value now and its change; waste
+by room and the migration's structures left to stacked **bars**.
 
 Each view tab carries its state (a count, or an amber or red dot), so a
 problem shows before the view is opened, and hovering a tab shows its

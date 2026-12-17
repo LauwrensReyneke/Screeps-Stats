@@ -12,6 +12,7 @@
           :label="`Rooms over time: ${metric.label}`" :scale="metric.scale" :hue="metric.hue" :domain="metric.domain || null"
           :format="metric.format" :rows="rowsOut" :cols="cols" :values="values" :head-every="headEvery"
           cell-height="18px" label-width="6.5rem" head-align="text-left" :legend="metric.legend"
+          alt="lines" pref-key="roomTimeline" :up-good="metric.upGood"
           @row="$emit('open', $event)"
         />
       </div>
@@ -37,27 +38,27 @@ defineEmits(['open']);
 const stored = (p) => (Number(p.storage_energy) || 0) + (Number(p.terminal_energy) || 0);
 const METRICS = [
   {
-    key: 'stored', label: 'Bank', hue: 'indigo', scale: 'sequential', legend: 'storage + terminal',
+    key: 'stored', label: 'Bank', hue: 'indigo', scale: 'sequential', legend: 'storage + terminal', upGood: true,
     blurb: 'storage and terminal energy in each room over the range; select a room for its detail',
     value: (p) => stored(p), format: (v) => fmtCompact(v),
   },
   {
-    key: 'change', label: 'Bank change', scale: 'diverging', legend: 'per point: falling (rose) to rising (emerald)',
+    key: 'change', label: 'Bank change', hue: 'emerald', scale: 'diverging', legend: 'per point: falling (rose) to rising (emerald)', upGood: true,
     blurb: 'how much each room banked or drew down from one point to the next',
     value: (p, prev) => (prev ? stored(p) - stored(prev) : null), format: (v) => fmtSigned(v),
   },
   {
-    key: 'upgrade', label: 'Upgrade', hue: 'violet', scale: 'sequential', domain: [0, 15], legend: 'energy a tick, RCL8 cap 15',
+    key: 'upgrade', label: 'Upgrade', hue: 'violet', scale: 'sequential', domain: [0, 15], legend: 'energy a tick, RCL8 cap 15', upGood: true,
     blurb: 'energy a tick each room put into its controller',
     value: (p) => Number(p.upgrade_per_tick) || 0, format: (v) => `${(+v).toFixed(1)}/t`,
   },
   {
-    key: 'spawn', label: 'Spawn fill', hue: 'emerald', scale: 'sequential', domain: [0, 1], legend: 'spawn energy filled',
+    key: 'spawn', label: 'Spawn fill', hue: 'emerald', scale: 'sequential', domain: [0, 1], legend: 'spawn energy filled', upGood: true,
     blurb: 'how full each room kept its spawns and extensions: pale is a room that cannot spawn',
     value: (p) => (p.energy_cap ? Math.min(1, p.energy / p.energy_cap) : null), format: (v) => `${Math.round(v * 100)}%`,
   },
   {
-    key: 'cpu', label: 'CPU', hue: 'amber', scale: 'sequential', legend: 'room CPU a tick',
+    key: 'cpu', label: 'CPU', hue: 'amber', scale: 'sequential', legend: 'room CPU a tick', upGood: false,
     blurb: 'CPU each room cost, by its creeps and structures',
     value: (p) => Number(p.room_cpu) || 0, format: (v) => (+v).toFixed(2),
   },

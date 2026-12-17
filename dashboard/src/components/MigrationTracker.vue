@@ -73,6 +73,7 @@
           <Heatmap
             label="Structures left to move by room and phase" hue="sky" show-values cell-height="26px" label-width="6.5rem"
             :rows="rows" :cols="phaseCols" :values="phaseCells" :legend="false" @row="$emit('open', $event)"
+            alt="bars" pref-key="migrationLeft" :bar-cols="PHASES"
           />
         </div>
       </div>

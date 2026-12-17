@@ -58,6 +58,17 @@
 
         <button
           type="button"
+          class="flex h-8 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+          aria-label="Search: rooms, views, sections, settings (Cmd K)"
+          @click="$emit('search')"
+        >
+          <font-awesome-icon :icon="faMagnifyingGlass" class="text-xs" />
+          <span class="hidden md:inline">Search</span>
+          <kbd class="kbd hidden md:inline-flex">⌘K</kbd>
+        </button>
+
+        <button
+          type="button"
           class="flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
           :aria-label="`Theme: ${themeLabel}. Click to change`"
           :title="`Theme: ${themeLabel}`"
@@ -88,8 +99,10 @@
         class="relative flex shrink-0 items-center gap-2 px-3 pb-2.5 pt-1.5 text-sm font-bold transition-colors focus:outline-none focus-visible:text-indigo-600"
         :class="view === v.key ? 'text-slate-900' : 'text-slate-500 hover:text-slate-800'"
         :aria-current="view === v.key ? 'page' : undefined"
-        :title="`${v.label} (${i + 1})${STATE_WORD[badges[v.key]?.level] ? ' · ' + STATE_WORD[badges[v.key].level] : ''}`"
-        @click="$emit('update:view', v.key)"
+        :aria-describedby="peek && peek.key === v.key ? 'tab-peek' : undefined"
+        @click="peekOff(); $emit('update:view', v.key)"
+        @mouseenter="(e) => peekSoon(v, i, e.currentTarget)" @mouseleave="peekOff"
+        @focus="(e) => peekSoon(v, i, e.currentTarget, 0)" @blur="peekOff"
       >
         <font-awesome-icon :icon="VIEW_ICONS[v.key]" class="text-xs" :class="view === v.key ? 'text-indigo-500' : 'text-slate-400'" />
         {{ v.label }}
@@ -108,15 +121,38 @@
         <span v-if="view === v.key" class="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-indigo-500"></span>
       </button>
     </nav>
+
+    <!-- A view's verdict on hover, without opening it. Fixed, so the tab
+         row's sideways scroll does not clip it. -->
+    <Transition enter-active-class="transition duration-100" enter-from-class="opacity-0 -translate-y-1" leave-active-class="transition duration-75" leave-to-class="opacity-0">
+      <div
+        v-if="peek && previews[peek.key]" id="tab-peek" role="tooltip"
+        class="pointer-events-none fixed z-50 w-80 rounded-xl border border-slate-200 bg-white p-3 shadow-xl"
+        :style="{ left: `${peek.x}px`, top: `${peek.y}px` }"
+      >
+        <p class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          {{ peek.label }} <span class="font-semibold normal-case tracking-normal">· key {{ peek.n }}</span>
+          <span v-if="PEEK_WORD[previews[peek.key].status]" class="ml-auto rounded-full px-1.5 py-0.5 text-[10px] font-extrabold normal-case tracking-normal" :class="PEEK_CHIP[previews[peek.key].status]">{{ PEEK_WORD[previews[peek.key].status] }}</span>
+        </p>
+        <p class="mt-1 text-sm font-extrabold leading-snug text-slate-900">{{ previews[peek.key].headline }}</p>
+        <p v-if="previews[peek.key].detail" class="mt-0.5 line-clamp-3 text-xs text-slate-500">{{ previews[peek.key].detail }}</p>
+        <dl v-if="previews[peek.key].stats?.length" class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1">
+          <div v-for="st in previews[peek.key].stats" :key="st.label" class="min-w-0">
+            <dt class="truncate text-[10px] font-bold uppercase tracking-wide text-slate-400">{{ st.label }}</dt>
+            <dd class="truncate text-sm font-bold tabular-nums text-slate-800">{{ st.value }}</dd>
+          </div>
+        </dl>
+      </div>
+    </Transition>
   </header>
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { RadioGroup, RadioGroupLabel, RadioGroupOption, Listbox, ListboxButton, ListboxOptions, ListboxOption } from '@headlessui/vue';
 import {
   faLayerGroup, faChevronDown, faCheck, faRotateRight, faCircleHalfStroke, faSun, faMoon,
-  faHouse, faArrowTrendUp, faBolt, faMicrochip, faRulerCombined, faTableCells, faFire, faSliders,
+  faMagnifyingGlass, faHouse, faArrowTrendUp, faBolt, faMicrochip, faRulerCombined, faTableCells, faFire, faSliders,
 } from '@fortawesome/free-solid-svg-icons';
 import { themePref, cycleTheme } from '../lib/theme.js';
 import logo from '../assets/screeps.svg';
@@ -134,8 +170,30 @@ const props = defineProps({
   views: { type: Array, default: () => [] },
   view: { type: String, default: 'overview' },
   badges: { type: Object, default: () => ({}) },
+  // { view: { headline, detail, status, stats: [{ label, value }] } }
+  previews: { type: Object, default: () => ({}) },
 });
-defineEmits(['update:range', 'update:shard', 'update:view', 'refresh']);
+defineEmits(['update:range', 'update:shard', 'update:view', 'refresh', 'search']);
+
+// Hover a tab for its verdict: after a short pause, so moving across the
+// tabs does not flash every card.
+const PEEK_CHIP = { good: 'bg-emerald-100 text-emerald-700', warning: 'bg-amber-100 text-amber-700', critical: 'bg-rose-100 text-rose-700' };
+const PEEK_WORD = { good: 'OK', warning: 'Watch', critical: 'Act' };
+const peek = ref(null);
+let peekTimer = null;
+function peekSoon(v, i, el, delay = 250) {
+  clearTimeout(peekTimer);
+  peekTimer = setTimeout(() => {
+    const r = el.getBoundingClientRect();
+    peek.value = { key: v.key, label: v.label, n: i + 1, x: Math.max(8, Math.min(r.left, window.innerWidth - 330)), y: r.bottom + 6 };
+  }, delay);
+}
+function peekOff() {
+  clearTimeout(peekTimer);
+  peek.value = null;
+}
+// A view opened by any route (keys, search, a card) closes the preview.
+watch(() => props.view, peekOff);
 
 const VIEW_ICONS = { overview: faHouse, rooms: faTableCells, waste: faFire, controls: faSliders, growth: faArrowTrendUp, economy: faBolt, systems: faMicrochip, layout: faRulerCombined };
 // Only states worth a glance get a dot.

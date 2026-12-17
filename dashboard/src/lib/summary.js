@@ -9,6 +9,8 @@ import { cpuStatus, bucketStatus, creditsStatus, energyStatus, wasteStatus, isSh
 import { wasteReport } from './waste.js';
 import { migrationReport } from './migration.js';
 import { suggestions, command } from './strategy.js';
+import { forecasts } from './forecast.js';
+import { findUnusual } from './anomaly.js';
 
 const r1 = (v) => (Number.isFinite(v) ? Math.round(v * 10) / 10 : null);
 const r2 = (v) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : null);
@@ -169,6 +171,15 @@ export function buildSummary({ data, history = [], roomSeries = {}, range = '', 
     action: x.apply.preset ? { action: 'preset', name: x.apply.preset } : { action: 'set', key: Object.keys(x.apply.set)[0], value: Object.values(x.apply.set)[0] },
   }));
   for (const x of out.suggestions) if (x.level !== 'info') out.next.push(`CHANGE: ${x.title}: ${x.why} (${x.command})`);
+
+  // When things happen at the present rate, and what is out of its usual range.
+  out.forecasts = forecasts({ data: d, history, roomSeries, migration, now }).map((f) => ({
+    what: f.label, inHours: r1(f.inMs / 3_600_000), at: new Date(f.at).toISOString(), confidence: f.confidence,
+    status: f.status === 'neutral' ? 'info' : f.status === 'good' ? 'info' : f.status, detail: f.detail, room: f.room || null,
+  }));
+  out.unusual = findUnusual({ history, roomSeries, rooms }).map((u) => ({ what: u.text, area: u.area, room: u.room || null, bad: u.bad }));
+  out.next.unshift(...out.forecasts.filter((f) => f.status === 'critical').map((f) => `SOON: ${f.what} in ${f.inHours}h (${f.detail})`));
+  for (const u of out.unusual.filter((x) => x.bad).slice(0, 3)) out.next.push(`UNUSUAL: ${u.what}`);
   return out;
 }
 
@@ -199,6 +210,16 @@ export function summaryText(s) {
   lines.push(`- Migration ${m.done}/${m.rooms} done, ${m.structuresLeft} structures and ${Math.round(m.energyLeft / 1000)}K energy left${m.active.length ? `; ${m.active.map((a) => `${a.name} ${a.step}${a.phase ? `/${a.phase}` : ''} ${a.left ?? '?'} left${a.stalled ? ' STALLED' : ''}`).join(', ')}` : ''}`);
   if (s.strategy) {
     lines.push(`- Settings: ${s.strategy.changed.length ? s.strategy.changed.map((k) => `${k}=${JSON.stringify(s.strategy.values[k])}`).join(', ') : 'all defaults'}${s.strategy.preset ? ` (preset ${s.strategy.preset})` : ''}`);
+  }
+  if (s.forecasts?.length) {
+    lines.push('');
+    lines.push('WHEN (at the present rate):');
+    for (const f of s.forecasts.slice(0, 8)) lines.push(`- ${f.what} in ${hoursText(f.inHours)} [${f.confidence} confidence]: ${f.detail}`);
+  }
+  if (s.unusual?.length) {
+    lines.push('');
+    lines.push('UNUSUAL NOW:');
+    for (const u of s.unusual.slice(0, 8)) lines.push(`- ${u.what}${u.bad ? ' (bad)' : ''}`);
   }
   if (s.suggestions?.length) {
     lines.push('');

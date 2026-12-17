@@ -115,9 +115,9 @@
       <!-- Two measures, two charts on one time axis (no dual axis). -->
       <template v-if="tab === 'boosts'">
         <p class="mt-2 text-xs font-bold text-slate-600">Upgrader WORK boosted</p>
-        <ApexChart key="boosts" type="area" height="150" :options="boostOptions" :series="boostSeries" />
+        <ApexChart :key="`boosts-${idOf(boostOptions)}`" type="area" height="150" :options="boostOptions" :series="boostSeries" />
         <p class="mt-1 text-xs font-bold text-slate-600">GCL progress per hour</p>
-        <ApexChart key="gcl" type="line" height="150" :options="gclOptions" :series="gclSeries" />
+        <ApexChart :key="`gcl-${idOf(gclOptions)}`" type="line" height="150" :options="gclOptions" :series="gclSeries" />
       </template>
       <ApexChart v-else key="stock" type="line" height="240" :options="stockOptions" :series="stockSeries" />
       <p class="mt-1 text-[11px] text-slate-400">
@@ -145,7 +145,7 @@ import { faFlask, faChevronRight, faTriangleExclamation } from '@fortawesome/fre
 import Panel from './Panel.vue';
 import TabSwitch from './TabSwitch.vue';
 import { fmtInt, fmtCompact, fmtDuration } from '../lib/format.js';
-import { base, PALETTE, stableOptions } from '../lib/apex.js';
+import { base, idOf, PALETTE, stableOptions } from '../lib/apex.js';
 import { etaTrend } from '../lib/derive.js';
 import MeterList from './MeterList.vue';
 

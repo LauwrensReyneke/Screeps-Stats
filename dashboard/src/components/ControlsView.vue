@@ -81,7 +81,7 @@
       <div v-for="a in AREAS" :key="a.key" class="card px-5 py-4">
         <h2 class="text-[15px] font-bold text-slate-900">{{ a.label }}</h2>
         <ul class="mt-2 divide-y divide-slate-100">
-          <li v-for="s in SETTINGS.filter((x) => x.area === a.key)" :key="s.key" class="py-3">
+          <li v-for="s in SETTINGS.filter((x) => x.area === a.key)" :id="`set-${s.key}`" :key="s.key" class="fold py-3">
             <div class="flex items-start gap-3">
               <div class="min-w-0 flex-1">
                 <p class="flex flex-wrap items-center gap-x-2 text-sm font-bold text-slate-900">

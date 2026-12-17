@@ -56,6 +56,9 @@
             <span class="tabular-nums">{{ t.ctl.display }}</span>
           </span>
 
+          <span v-if="flags[t.room.name]" class="mt-1 flex items-center gap-1 truncate text-[11px] font-bold" :class="flags[t.room.name].bad ? 'text-rose-600' : 'text-emerald-600'" :title="flags[t.room.name].text">
+            <font-awesome-icon :icon="faWaveSquare" class="text-[9px]" />{{ flags[t.room.name].short }}
+          </span>
           <span v-if="t.reasons.length" class="mt-1 truncate text-[11px] font-semibold" :class="STATE[t.level].fg">{{ t.reasons[0].text }}<span v-if="t.reasons.length > 1"> +{{ t.reasons.length - 1 }}</span></span>
         </button>
       </li>
@@ -66,7 +69,7 @@
 <script setup>
 import { computed } from 'vue';
 import {
-  faTableCells, faArrowRight, faArrowUpRightDots, faRulerCombined, faCircleCheck, faTriangleExclamation, faCircleExclamation,
+  faTableCells, faArrowRight, faArrowUpRightDots, faRulerCombined, faCircleCheck, faTriangleExclamation, faCircleExclamation, faWaveSquare,
 } from '@fortawesome/free-solid-svg-icons';
 import Meter from './Meter.vue';
 import { fmtCompact, fmtSigned } from '../lib/format.js';
@@ -76,6 +79,8 @@ import { roomHealth, LEVEL_RANK } from '../lib/health.js';
 const props = defineProps({
   rooms: { type: Array, default: () => [] },
   roomSeries: { type: Object, default: () => ({}) },
+  // Unusual movements by room: { W1N1: { text, short, bad } }
+  flags: { type: Object, default: () => ({}) },
 });
 defineEmits(['open', 'all']);
 

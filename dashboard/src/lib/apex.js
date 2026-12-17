@@ -1,8 +1,47 @@
 // ApexCharts defaults: Karla, no toolbar, quiet light grid. Every chart starts
 // from base() so they read as one system.
 
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { isDark } from './theme.js';
+
+// What happened on the time axis (lib/events.js): settings changed, rebuild
+// stages, levels. Every datetime chart built from base() marks them, so a
+// change sits beside what followed it. App sets these.
+export const chartEvents = ref([]);
+
+/**
+ * A number per options object, for keying charts in a group (chart.group).
+ * ApexCharts' updateOptions applies the new options to every chart in the
+ * group, so the CPU chart took the bucket chart's axis and the bucket chart
+ * the CPU limits. Keyed on this, a grouped chart is rebuilt when its options
+ * change (stableOptions makes a new object only then) and never updated.
+ */
+const _ids = new WeakMap();
+let _nextId = 0;
+export function idOf(obj) {
+  if (!obj || typeof obj !== 'object') return 0;
+  if (!_ids.has(obj)) _ids.set(obj, ++_nextId);
+  return _ids.get(obj);
+}
+const EVENT_COLOR = { setting: '#6366f1', rebuild: '#0ea5e9', level: '#10b981' };
+const MAX_MARKS = 12;
+
+function eventAnnotations(c) {
+  const ev = chartEvents.value.slice(-MAX_MARKS);
+  return ev.map((e) => ({
+    x: e.ts,
+    borderColor: EVENT_COLOR[e.kind] || '#94a3b8',
+    strokeDashArray: 3,
+    opacity: 0.6,
+    label: {
+      text: e.label.length > 26 ? `${e.label.slice(0, 25)}…` : e.label,
+      orientation: 'vertical',
+      borderWidth: 0,
+      offsetY: -4,
+      style: { background: 'transparent', color: c.fore, fontSize: '9px', fontWeight: 600, fontFamily: FONT },
+    },
+  }));
+}
 
 export const FONT = "'Karla Variable', Karla, ui-sans-serif, system-ui, sans-serif";
 
@@ -69,7 +108,7 @@ function merge(target, source) {
 
 export function base(overrides = {}) {
   const c = chrome();
-  return merge({
+  const out = merge({
     chart: {
       fontFamily: FONT,
       foreColor: c.fore,
@@ -109,6 +148,12 @@ export function base(overrides = {}) {
     tooltip: { theme: c.tooltip, x: { format: 'dd MMM HH:mm' }, style: { fontFamily: FONT } },
     fill: { opacity: 1 },
   }, overrides);
+  // Time charts mark what happened (chartEvents), after their own annotations.
+  if (out.xaxis?.type === 'datetime' && !out.chart?.sparkline?.enabled && chartEvents.value.length) {
+    const own = out.annotations?.xaxis || [];
+    out.annotations = { ...(out.annotations || {}), xaxis: [...own, ...eventAnnotations(c)] };
+  }
+  return out;
 }
 
 export function sparkline(color) {

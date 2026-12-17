@@ -35,6 +35,10 @@
     </div>
 
     <p class="mt-1 min-h-[18px] truncate text-xs font-medium text-slate-500" :title="sub">{{ sub }}</p>
+    <!-- Out of its usual range now (lib/anomaly.js). -->
+    <p v-if="flag" class="mt-0.5 flex items-center gap-1 truncate text-[11px] font-bold" :class="flag.bad ? 'text-rose-600' : 'text-emerald-600'" :title="flag.text">
+      <font-awesome-icon :icon="faWaveSquare" class="text-[9px]" />unusual: {{ flag.short }}
+    </p>
     </div>
 
     <!-- Gauge: the ratio against its limit as an arc, its threshold ticked. -->
@@ -72,7 +76,7 @@
 <script setup>
 import { computed } from 'vue';
 import ApexChart from 'vue3-apexcharts';
-import { faArrowRight, faCircleCheck, faTriangleExclamation, faCircleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { faArrowRight, faCircleCheck, faTriangleExclamation, faCircleExclamation, faWaveSquare } from '@fortawesome/free-solid-svg-icons';
 import Meter from './Meter.vue';
 import { sparkline, PALETTE } from '../lib/apex.js';
 import { STATUS_WORD } from '../lib/health.js';
@@ -94,6 +98,8 @@ const props = defineProps({
   toLabel: { type: String, default: 'Details' },
   // Show the meter as an arc beside the value instead of a bar.
   gauge: { type: Boolean, default: false },
+  // An unusual movement: { text, short, bad }
+  flag: { type: Object, default: null },
 });
 defineEmits(['go']);
 

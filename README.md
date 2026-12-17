@@ -14,7 +14,17 @@ to **memory segment 0**, stores a history in SQLite, and shows:
     and its change, and the controller (upgrade rate against the 15 cap at
     RCL8, otherwise progress to the next level), with its bank over the range
     as a sparkline. A tile opens the room;
-  - **what limits GCL**, ranked by the progress at stake.
+  - **what limits GCL**, ranked by the progress at stake;
+  - **when**: what happens at the present rate, soonest first (the bucket
+    empty, a room starved, credits at the reserve, the next RCL and GCL, a
+    rebuild done), each with how steady its rate has been;
+  - **since you last looked** (alerts new and resolved, rooms that changed
+    state, settings, rebuild steps; a snapshot is kept in the browser when
+    you leave the page) and **unusual now** (numbers far outside their own
+    usual range: CPU by role, income, upgrading, waste, each room's bank,
+    upgrading and CPU), also flagged on the vital and room tiles;
+  - **every area**: one card per view with its verdict, its numbers, its
+    trend and its biggest issue, which opens the section it is about.
 - **Rooms:** a **health matrix** (every room against spawn fill, bank, bank
   trend, controller, harvest, towers, CPU and threat, coloured OK, Watch or
   Act with the value in each cell, worst room first); **rooms over time**, a
@@ -58,7 +68,13 @@ to **memory segment 0**, stores a history in SQLite, and shows:
   rebuild and to show its plan in the game.
 
 Each view tab carries its state (a count, or an amber or red dot), so a
-problem shows before the view is opened. Each detail view leads with its
+problem shows before the view is opened, and hovering a tab shows its
+verdict and numbers without opening it. **Search** (Cmd/Ctrl+K or `/`) goes
+to any view, section, room, room plan, setting or suggestion. Every time
+chart marks what happened in the range: settings changed (from here or the
+console), rebuild stages, levels. A room's drawer holds its whole picture:
+state and why, its alerts, forecasts and unusual movements, budget, bank
+against target, waste and harvest, and its rebuild. Each detail view leads with its
 answer in a sentence and its headline numbers; long views have a bar to jump
 between their sections, and panels that rarely change (power, colonisation,
 memory) fold to one line until opened. Keys: `1`–`7` switch views, `R`
@@ -96,6 +112,10 @@ Browser ──► /api/stats   ──► Screeps API (memory segment 0)
 │           ├── migration.js      # the rebuild onto modular plans: steps, what is left, stalls
 │           ├── status.js         # the OK / Watch / Act rules, shared with /api/summary
 │           ├── strategy.js       # the bot's settings, presets, checks and suggestions (OPS-01)
+│           ├── forecast.js       # when things happen at the present rate
+│           ├── anomaly.js        # numbers far outside their usual range
+│           ├── events.js         # what happened, marked on the time charts
+│           ├── changes.js        # since you last looked
 │           ├── summary.js        # /api/summary: the colony as one object, and as text
 │           ├── format.js         # number and time formatting
 │           └── prefs.js          # UI preferences in localStorage
@@ -159,7 +179,7 @@ once a minute, and only while the dashboard (or something else) is polling.
 | `POST /api/action` `{ action: 'set', key, value }` | a strategy setting (`strategy.set`); the key from the list in `dashboard/src/lib/strategy.js`, the value checked against its type and range |
 | `POST /api/action` `{ action: 'preset', name }` / `{ action: 'reset', key? }` | a preset, or a setting (or all) back to its default |
 | `GET /api/action?log=1` | whether actions are on here, and the last commands sent (kept in SQLite) |
-| `GET /api/summary?range=6h` | the colony in one object for an agent: verdict and state by area, what to look at first, alerts, vitals, what limits GCL, waste, the migration, every room; `range` is `1h`, `6h` (default), `24h`, `7d` or `30d` |
+| `GET /api/summary?range=6h` | the colony in one object for an agent: verdict and state by area, what to look at first, alerts, vitals, what limits GCL, waste, the migration, settings and suggested changes, forecasts, unusual movements, every room; `range` is `1h`, `6h` (default), `24h`, `7d` or `30d` |
 | `GET /api/summary?format=text` | the same as plain text, look-at-first on top |
 | `GET /api/health` | `{ ok: true }` |
 

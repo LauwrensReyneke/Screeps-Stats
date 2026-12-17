@@ -17,9 +17,9 @@
     <template v-if="tab === 'usage'">
       <!-- CPU and the bucket are different measures: two charts on one time axis. -->
       <template v-if="history.length > 1">
-        <ApexChart key="cpu" type="line" height="220" :options="usageOptions" :series="usageSeries" />
+        <ApexChart :key="`cpu-${idOf(usageOptions)}`" type="line" height="220" :options="usageOptions" :series="usageSeries" />
         <p class="mt-1 text-xs font-bold text-slate-600">Bucket</p>
-        <ApexChart key="bucket" type="area" height="110" :options="bucketOptions" :series="bucketSeries" />
+        <ApexChart :key="`bucket-${idOf(bucketOptions)}`" type="area" height="110" :options="bucketOptions" :series="bucketSeries" />
       </template>
       <EmptyChart v-else :height="290" />
     </template>
@@ -89,7 +89,7 @@ import { faMicrochip } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 import TabSwitch from './TabSwitch.vue';
 import EmptyChart from './EmptyChart.vue';
-import { base, chrome, PALETTE, SERIES_COLORS, stableOptions } from '../lib/apex.js';
+import { base, chrome, idOf, PALETTE, SERIES_COLORS, stableOptions } from '../lib/apex.js';
 import { usePref } from '../lib/prefs.js';
 import { trueCpu } from '../lib/derive.js';
 

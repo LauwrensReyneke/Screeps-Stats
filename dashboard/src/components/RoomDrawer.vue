@@ -40,6 +40,59 @@
                     </ul>
                   </div>
 
+                  <!-- Everything known about the room now, in one place: its state
+                       and why, what is coming, its budget, its waste, its rebuild. -->
+                  <section v-if="extras" class="card px-4 py-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-extrabold" :class="LEVEL[extras.level].chip">
+                        <font-awesome-icon :icon="LEVEL[extras.level].icon" class="text-[10px]" />{{ LEVEL[extras.level].word }}
+                      </span>
+                      <span class="text-sm font-bold text-slate-900">{{ extras.reasons.length ? extras.reasons.join(' · ') : 'Healthy' }}</span>
+                    </div>
+                    <ul v-if="extras.alerts.length || extras.unusual.length || extras.forecasts.length" class="mt-2 space-y-1 text-xs">
+                      <li v-for="a in extras.alerts" :key="a.title" class="flex items-start gap-1.5 text-slate-700">
+                        <font-awesome-icon :icon="faBell" class="mt-0.5 text-[10px] text-amber-500" />{{ a.title }} <span class="text-slate-400">· {{ a.detail }}</span>
+                      </li>
+                      <li v-for="f in extras.forecasts" :key="f.key" class="flex items-start gap-1.5 text-slate-700">
+                        <font-awesome-icon :icon="faHourglassHalf" class="mt-0.5 text-[10px] text-indigo-500" />{{ f.label }} in {{ fmtDuration(f.inMs) }} <span class="text-slate-400">· {{ f.detail }}</span>
+                      </li>
+                      <li v-for="u in extras.unusual" :key="u.key" class="flex items-start gap-1.5" :class="u.bad ? 'text-rose-700' : 'text-emerald-700'">
+                        <font-awesome-icon :icon="faWaveSquare" class="mt-0.5 text-[10px]" />{{ u.text }}
+                      </li>
+                    </ul>
+
+                    <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
+                      <div v-if="extras.budget">
+                        <dt class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Budget</dt>
+                        <dd class="text-sm font-bold tabular-nums text-slate-900">{{ extras.budget.allowance.toFixed(1) }}/t</dd>
+                        <dd class="text-[11px] text-slate-500">income {{ extras.budget.income.toFixed(1) }}, upkeep {{ extras.budget.upkeep.toFixed(1) }}</dd>
+                      </div>
+                      <div v-if="extras.budget">
+                        <dt class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Bank vs target</dt>
+                        <dd class="text-sm font-bold tabular-nums text-slate-900">{{ fmtCompact(extras.budget.bank) }} / {{ fmtCompact(extras.budget.target) }}</dd>
+                        <dd class="text-[11px] text-slate-500">{{ extras.budget.bank >= extras.budget.target ? 'surplus to upgrading' : 'saving' }}</dd>
+                      </div>
+                      <div v-if="extras.waste">
+                        <dt class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Energy lost</dt>
+                        <dd class="text-sm font-bold tabular-nums text-slate-900">{{ extras.waste.total.toFixed(1) }}/t</dd>
+                        <dd class="text-[11px] text-slate-500">{{ wasteLine }}</dd>
+                      </div>
+                      <div v-if="extras.waste && extras.waste.harvestShare !== null">
+                        <dt class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Harvested</dt>
+                        <dd class="text-sm font-bold tabular-nums text-slate-900">{{ Math.round(extras.waste.harvestShare * 100) }}%</dd>
+                        <dd class="text-[11px] text-slate-500">{{ extras.waste.harvest.toFixed(1) }} of {{ extras.waste.cap }}/t</dd>
+                      </div>
+                    </dl>
+
+                    <div v-if="extras.rebuild" class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 text-xs">
+                      <font-awesome-icon :icon="faRulerCombined" class="text-indigo-500" />
+                      <span class="font-bold text-slate-900">Rebuild: {{ extras.rebuild.step === 'moving' ? `moving, ${extras.rebuild.phase || extras.rebuild.stage}` : extras.rebuild.step }}</span>
+                      <span class="text-slate-500">{{ extras.rebuild.left ?? '?' }} structures{{ extras.rebuild.moveEnergy ? `, ${fmtCompact(extras.rebuild.moveEnergy)} energy` : '' }}{{ extras.rebuild.score !== null ? ` · audit ${extras.rebuild.score}/100` : '' }}</span>
+                      <span v-if="extras.rebuild.stalled" class="font-bold text-amber-700">stalled</span>
+                      <button type="button" class="ml-auto font-bold text-indigo-600 hover:underline" @click="$emit('layout', room.name)">Plan and map →</button>
+                    </div>
+                  </section>
+
                   <!-- headline gauges -->
                   <div v-if="gauges.length" class="grid grid-cols-3 gap-3">
                     <GaugeChart v-for="g in gauges" :key="g.label" v-bind="g" />
@@ -59,7 +112,7 @@
 
                   <!-- small multiples: one measure per chart, one time axis -->
                   <div v-if="series.length > 1" class="grid gap-3 sm:grid-cols-2">
-                    <div v-for="c in smallCharts" :key="c.key" class="card px-3 pt-3">
+                    <div v-for="c in smallCharts" :key="`${c.key}-${idOf(c.options)}`" class="card px-3 pt-3">
                       <h3 class="text-sm font-bold text-slate-900">{{ c.label }}</h3>
                       <p class="text-[11px] text-slate-500">{{ c.note }}</p>
                       <ApexChart type="area" height="150" :options="c.options" :series="c.series" />
@@ -86,10 +139,13 @@
 import { computed, ref } from 'vue';
 import ApexChart from 'vue3-apexcharts';
 import { Dialog, DialogPanel, DialogTitle, TransitionRoot, TransitionChild } from '@headlessui/vue';
-import { faArrowUpRightFromSquare, faXmark, faHeartPulse } from '@fortawesome/free-solid-svg-icons';
+import {
+  faArrowUpRightFromSquare, faXmark, faHeartPulse, faBell, faHourglassHalf, faWaveSquare, faRulerCombined,
+  faCircleCheck, faTriangleExclamation, faCircleExclamation,
+} from '@fortawesome/free-solid-svg-icons';
 import EmptyChart from './EmptyChart.vue';
 import GaugeChart from './GaugeChart.vue';
-import { base, PALETTE, sparkline, stableOptions } from '../lib/apex.js';
+import { base, idOf, PALETTE, sparkline, stableOptions } from '../lib/apex.js';
 import { fmtCompact, fmtDuration, fmtInt } from '../lib/format.js';
 import { progressEta, storedEnergy, CONTROLLER_DOWNGRADE } from '../lib/derive.js';
 
@@ -97,8 +153,23 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   room: { type: Object, default: null },
   series: { type: Array, default: () => [] },
+  // { level, reasons, alerts, forecasts, unusual, budget, waste, rebuild } (App)
+  extras: { type: Object, default: null },
 });
-defineEmits(['close']);
+defineEmits(['close', 'layout']);
+
+const LEVEL = {
+  good: { word: 'OK', chip: 'bg-emerald-100 text-emerald-700', icon: faCircleCheck },
+  warning: { word: 'Watch', chip: 'bg-amber-100 text-amber-700', icon: faTriangleExclamation },
+  critical: { word: 'Act', chip: 'bg-rose-100 text-rose-700', icon: faCircleExclamation },
+};
+const wasteLine = computed(() => {
+  const w = props.extras?.waste;
+  if (!w) return '';
+  const parts = [['in sources', w.unharvested], ['unaccounted', w.other], ['links', w.linkLoss], ['decay', w.decay]]
+    .filter(([, v]) => v >= 0.1).sort((a, b) => b[1] - a[1]).slice(0, 2);
+  return parts.length ? parts.map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ') : 'nothing to speak of';
+});
 
 const closeButton = ref(null);
 

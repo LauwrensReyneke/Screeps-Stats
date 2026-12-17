@@ -5,7 +5,7 @@
       v-model:shard="shard"
       v-model:view="view"
       :views="VIEWS"
-      :badges="{ overview: alertBadge }"
+      :badges="tabStatus"
       :ranges="RANGES"
       :shards="shardOptions"
       :status="status"
@@ -40,74 +40,35 @@
           <font-awesome-icon :icon="faClockRotateLeft" /> Showing the last good snapshot — {{ errorMessage }}
         </div>
 
-        <div class="rise">
+        <div v-if="view !== 'overview'" class="rise">
           <h2 class="text-xl font-extrabold tracking-tight text-slate-900">{{ currentView.title }}</h2>
           <p class="mt-0.5 text-sm text-slate-500">{{ currentView.blurb }}</p>
         </div>
 
-        <!-- Each detail view leads with its headline ratios as gauges. -->
-        <section v-if="gauges.length" :key="`gauges-${view}`" class="rise grid grid-cols-2 gap-4 md:grid-cols-3" style="animation-delay: 20ms">
-          <GaugeChart v-for="g in gauges" :key="g.label" v-bind="g" />
-        </section>
+        <!-- Each detail view leads with its answer: a sentence and its headline
+             numbers. Long views get a bar to jump between their sections. -->
+        <ViewSummary v-if="summary" :key="`summary-${view}`" class="rise" style="animation-delay: 20ms" v-bind="summary" />
+        <SectionNav v-if="sections.length > 1" :key="`nav-${view}`" :sections="sections" />
 
-        <!-- ── Overview: how are we doing, on one screen ─────────────────── -->
+        <!-- ── Overview: decide in a glance ──────────────────────────────────
+             The verdict first, then the vital signs (each one a way into its
+             view), then every room and what holds GCL back. -->
         <template v-if="view === 'overview'">
-          <OverviewHero class="rise" style="animation-delay: 30ms" :data="{ ...data, rooms }" :eta="gclEta" :cpu="avgCpu" :cpuTarget="cpuTarget" :cpuLimit="cpuLimit" />
+          <AlertsPanel class="rise" :alerts="alerts" @open-room="openRoom" @go="go" />
 
-          <section class="rise grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6" style="animation-delay: 60ms">
-            <KpiCard
-              label="CPU" :icon="faMicrochip" :tone="cpuTone"
-              :value="avgCpu.toFixed(1)" :unit="`/ ${cpuLimit}`"
-              :sub="cpuSub"
-              :meter="cpuMeter"
-              :spark="history.map((r) => r.cpu_used)"
-              info="Average CPU per tick over the selected range, from the bucket's change (a pixel adds 10,000 back): what the game charges, end-of-tick Memory writes included. 'bot avg' is the bot's own 100-tick average, which since 2026-12-14 adds the end-of-tick overhead it learns from the bucket, so the two should agree. Pixels are generated below 17; the target is 18, the extra CPU going to remote mining."
-            />
-            <KpiCard
-              label="Bucket" :icon="faBucket" :tone="bucketTone"
-              :value="fmtCompact(data.cpu.bucket)"
-              :sub="pixelsSub"
-              :meter="bucketMeter"
-              :spark="history.map((r) => r.cpu_bucket)"
-              info="Banked CPU. With pixel generation on, it cycles 0 → 10,000 by design; a bucket that stays low while CPU is above the limit is the problem."
-            />
-            <KpiCard
-              label="GCL" :icon="faArrowUpRightDots" tone="violet"
-              :value="data.global?.gcl?.level || 0"
-              :sub="gclSub"
-              :meter="gclMeter"
-              :spark="history.filter((r) => r.gcl_progress_total).map((r) => r.gcl_progress / r.gcl_progress_total)"
-              info="Global control level: each level is one more room you may claim. The ETA uses the progress rate across the range."
-            />
-            <KpiCard
-              label="Rooms" :icon="faLayerGroup" tone="sky"
-              :value="ownedRooms.length" :unit="`/ ${data.global?.gcl?.level || '—'}`"
-              :sub="roomsSub"
-              :meter="roomsMeter"
-              :spark="history.map((r) => r.owned_rooms || r.total_rooms)"
-              info="Rooms owned against the GCL cap. A free slot means the colony may expand."
-            />
-            <KpiCard
-              label="Creeps" :icon="faUsers" tone="indigo"
-              :value="fmtInt(data.totals?.creeps || 0)"
-              :sub="data.cpuPerCreep ? `${data.cpuPerCreep.toFixed(3)} CPU each` : ''"
-              :spark="history.map((r) => r.total_creeps)"
-              info="Total creeps and CPU per creep. One game action costs 0.2 CPU, so ~0.2 per creep is near the floor."
-            />
-            <KpiCard
-              label="Credits" :icon="faCoins" tone="emerald"
-              :value="fmtCompact(data.global?.credits || 0)"
-              :delta="creditsDelta"
-              :sub="marketSub"
-              :meter="creditsMeter"
-              :spark="history.map((r) => r.credits)"
-              info="Market credits, with the change over the selected range, what the bot spends a day, and how long until the 1M reserve, below which it stops buying chain minerals (energy is bought only above 150M)."
-            />
+          <section class="rise grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" style="animation-delay: 30ms">
+            <VitalTile v-for="v in vitals" :key="v.label" v-bind="v" @go="go(v.to)" />
           </section>
 
-          <LimitingPanel class="rise" style="animation-delay: 90ms" :data="{ ...data, rooms }" />
+          <section class="rise grid items-start gap-5 xl:grid-cols-[2fr_1fr]" style="animation-delay: 60ms">
+            <RoomGrid :rooms="rooms" :roomSeries="roomSeries" @open="openRoom" @all="go('rooms')" />
+            <LimitingPanel :data="{ ...data, rooms }" @go="go" />
+          </section>
+        </template>
 
-          <AlertsPanel class="rise" style="animation-delay: 120ms" :alerts="alerts" @open-room="openRoom" />
+        <!-- ── Rooms: every room, sortable ───────────────────────────────── -->
+        <template v-else-if="view === 'rooms'">
+          <RoomsTable class="rise" style="animation-delay: 30ms" :rooms="rooms" :roomSeries="roomSeries" @open="openRoom" />
         </template>
 
         <!-- ── Growth: GCL and the boosts that speed it up ───────────────── -->
@@ -117,23 +78,46 @@
              on screen, so the remount comes with the new data, not before it.
              Refreshes still update in place. -->
         <template v-else-if="view === 'growth'">
-          <GclPanel :key="`gcl-${loadedRange}`" class="rise" style="animation-delay: 30ms" :history="history" :roomSeries="roomSeries" :rooms="rooms" :boostStatus="data.global?.market?.boostBuyStatus || null" :chem="data.global?.chem || null" :gclExport="data.global?.gclExport || []" />
-          <ChemPanel :key="`chem-${loadedRange}`" class="rise" style="animation-delay: 60ms" :chem="data.global?.chem || null" :rooms="rooms" :tickMs="tickMs" :tick="data.tick || 0" :history="history" />
-          <PowerPanel class="rise" style="animation-delay: 90ms" :power="data.global?.power || null" />
-          <ColonisationPanel class="rise" style="animation-delay: 120ms" :expansion="data.global?.expansion || null" :tick="data.tick || 0" :tickMs="tickMs" />
+          <Fold id="sec-gcl" title="GCL push" :icon="faArrowUpRightDots" class="rise" style="animation-delay: 30ms">
+            <GclPanel :key="`gcl-${loadedRange}`" :history="history" :roomSeries="roomSeries" :rooms="rooms" :boostStatus="data.global?.market?.boostBuyStatus || null" :chem="data.global?.chem || null" :gclExport="data.global?.gclExport || []" />
+          </Fold>
+          <Fold id="sec-chem" title="Boost chemistry" :icon="faFlask" :summary="foldSummary.chem" class="rise" style="animation-delay: 60ms">
+            <ChemPanel :key="`chem-${loadedRange}`" :chem="data.global?.chem || null" :rooms="rooms" :tickMs="tickMs" :tick="data.tick || 0" :history="history" />
+          </Fold>
+          <Fold id="sec-power" title="Power" :icon="faBolt" :summary="foldSummary.power" folded class="rise" style="animation-delay: 90ms">
+            <PowerPanel :power="data.global?.power || null" />
+          </Fold>
+          <Fold id="sec-colonies" title="Colonisation" :icon="faFlag" :summary="foldSummary.colonies" folded class="rise" style="animation-delay: 120ms">
+            <ColonisationPanel :expansion="data.global?.expansion || null" :tick="data.tick || 0" :tickMs="tickMs" />
+          </Fold>
         </template>
 
         <!-- ── Economy: where the energy comes from and goes ─────────────── -->
         <template v-else-if="view === 'economy'">
-          <EnergyPanel class="rise" style="animation-delay: 30ms" :energy="data.global?.energy || null" />
-          <PolicyTimeline :key="`policy-${loadedRange}`" class="rise" style="animation-delay: 60ms" :roomSeries="roomSeries" :ownedRooms="ownedRooms.map((r) => r.name)" />
+          <Fold id="sec-energy" title="Where the energy goes" :icon="faBolt" class="rise" style="animation-delay: 30ms">
+            <EnergyPanel :energy="data.global?.energy || null" />
+          </Fold>
+          <Fold id="sec-policy" title="Room policy" :icon="faTableCells" class="rise" style="animation-delay: 60ms">
+            <PolicyTimeline :key="`policy-${loadedRange}`" :roomSeries="roomSeries" :ownedRooms="ownedRooms.map((r) => r.name)" />
+          </Fold>
           <section :key="`econ-${loadedRange}`" class="rise grid items-start gap-5 xl:grid-cols-2" style="animation-delay: 90ms">
-            <RoomBuffers :rooms="rooms" @open="openRoom" />
+            <Fold id="sec-buffers" title="Buffers" :icon="faBatteryHalf">
+              <RoomBuffers :rooms="rooms" @open="openRoom" />
+            </Fold>
             <div class="flex flex-col gap-5">
-              <RemotePanel :remote="data.global?.remote || {}" :cpu="data.cpu || null" />
-              <ColonyPanel :history="history" :roomSeries="roomSeries" :ownedRooms="ownedRooms.map((r) => r.name)" />
+              <Fold id="sec-remote" title="Remote mining" :icon="faRoute" :summary="foldSummary.remote" :folded="!remoteActive">
+                <RemotePanel :remote="data.global?.remote || {}" :cpu="data.cpu || null" />
+              </Fold>
+              <Fold id="sec-colony" title="Colony over time" :icon="faChartArea">
+                <ColonyPanel :history="history" :roomSeries="roomSeries" :ownedRooms="ownedRooms.map((r) => r.name)" />
+              </Fold>
             </div>
           </section>
+        </template>
+
+        <!-- ── Waste: what the colony loses, and to what ──────────────────── -->
+        <template v-else-if="view === 'waste'">
+          <WasteView :data="{ ...data, rooms }" :history="history" :avgCpu="avgCpu" :tickMs="tickMs" :rangeKey="loadedRange || ''" @open-room="openRoom" />
         </template>
 
         <!-- ── Layout: plans, rebuild stages and costs ───────────────────── -->
@@ -141,16 +125,20 @@
           <ErrorBoundary><LayoutView class="rise" :rooms="rooms" :layout="data.global?.layout || null" @refresh="fetchStats(true)" /></ErrorBoundary>
         </template>
 
-        <!-- ── Systems: CPU and every room ───────────────────────────────── -->
+        <!-- ── Systems: CPU and memory ───────────────────────────────────── -->
         <template v-else>
-          <CpuPanel :key="`cpu-${loadedRange}`" class="rise" style="animation-delay: 30ms" :history="history" :data="data" />
-          <MemoryPanel class="rise" style="animation-delay: 50ms" :memory="data.global?.memory || null" :overhead="data.cpu?.overhead ?? null" :tick="data.tick || 0" />
-          <RoomsTable class="rise" style="animation-delay: 60ms" :rooms="rooms" :roomSeries="roomSeries" @open="openRoom" />
+          <Fold id="sec-cpu" title="CPU" :icon="faMicrochip" class="rise" style="animation-delay: 30ms">
+            <CpuPanel :key="`cpu-${loadedRange}`" :history="history" :data="data" />
+          </Fold>
+          <Fold id="sec-memory" title="Memory" :icon="faMemory" :summary="foldSummary.memory" folded class="rise" style="animation-delay: 50ms">
+            <MemoryPanel :memory="data.global?.memory || null" :overhead="data.cpu?.overhead ?? null" :tick="data.tick || 0" />
+          </Fold>
         </template>
 
         <p class="pb-2 text-center text-xs text-slate-400">
           {{ history.length }} points over {{ rangeLabel }}<span v-if="bucketMs"> · one point per {{ fmtDuration(bucketMs) }}</span>
           <span v-if="data.memoryBytes"> · Memory {{ fmtBytes(data.memoryBytes) }}</span>
+          <span class="hidden sm:inline"> · keys: <kbd class="kbd">1</kbd>–<kbd class="kbd">{{ VIEWS.length }}</kbd> views, <kbd class="kbd">R</kbd> refresh</span>
         </p>
       </template>
     </main>
@@ -162,10 +150,13 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
-  faMicrochip, faBucket, faArrowUpRightDots, faLayerGroup, faUsers, faCoins, faPlugCircleXmark, faClockRotateLeft,
+  faMicrochip, faFire, faArrowUpRightDots, faLayerGroup, faBolt, faCoins, faPlugCircleXmark, faClockRotateLeft,
+  faFlask, faFlag, faTableCells, faBatteryHalf, faRoute, faChartArea, faMemory, faBucket, faUsers, faArrowTrendUp,
 } from '@fortawesome/free-solid-svg-icons';
 import AppHeader from './components/AppHeader.vue';
-import KpiCard from './components/KpiCard.vue';
+import VitalTile from './components/VitalTile.vue';
+import RoomGrid from './components/RoomGrid.vue';
+import WasteView from './components/WasteView.vue';
 import AlertsPanel from './components/AlertsPanel.vue';
 import CpuPanel from './components/CpuPanel.vue';
 import ColonyPanel from './components/ColonyPanel.vue';
@@ -177,9 +168,10 @@ import EnergyPanel from './components/EnergyPanel.vue';
 import ChemPanel from './components/ChemPanel.vue';
 import LimitingPanel from './components/LimitingPanel.vue';
 import PolicyTimeline from './components/PolicyTimeline.vue';
-import OverviewHero from './components/OverviewHero.vue';
 import RoomBuffers from './components/RoomBuffers.vue';
-import GaugeChart from './components/GaugeChart.vue';
+import ViewSummary from './components/ViewSummary.vue';
+import SectionNav from './components/SectionNav.vue';
+import Fold from './components/Fold.vue';
 import MemoryPanel from './components/MemoryPanel.vue';
 import PowerPanel from './components/PowerPanel.vue';
 import ColonisationPanel from './components/ColonisationPanel.vue';
@@ -187,7 +179,9 @@ import LayoutView from './components/LayoutView.vue';
 import ErrorBoundary from './components/ErrorBoundary.vue';
 import { isDark } from './lib/theme.js';
 import { fmtInt, fmtCompact, fmtDuration, fmtBytes, fmtSigned } from './lib/format.js';
-import { buildAlerts, currentEta, msPerTick, trueCpu, creditBurn, CREDIT_FLOOR } from './lib/derive.js';
+import { buildAlerts, currentEta, msPerTick, trueCpu, creditBurn, limitingFactors, CREDIT_FLOOR } from './lib/derive.js';
+import { roomHealth, worst } from './lib/health.js';
+import { wasteReport } from './lib/waste.js';
 import { usePref } from './lib/prefs.js';
 
 const RANGES = [
@@ -207,13 +201,17 @@ const range = usePref('range', '24h');
 
 const VIEWS = [
   { key: 'overview', label: 'Overview', title: 'How the colony is doing',
-    blurb: 'Progress to the next GCL, what holds it back, and anything that needs attention.' },
+    blurb: 'Anything that needs you, the vital signs, every room, and what holds GCL back.' },
+  { key: 'rooms', label: 'Rooms', title: 'Every room',
+    blurb: 'Controller, energy, creeps, upgrade rate, CPU and status, room by room. Sort by any column; select a room for its detail.' },
   { key: 'growth', label: 'Growth', title: 'GCL and boosts',
     blurb: 'Where controller progress comes from, room by room, and the boost chemistry that multiplies it.' },
   { key: 'economy', label: 'Economy', title: 'Energy',
     blurb: 'Where the energy comes from and goes, which rooms run short, remote mining and the colony over time.' },
-  { key: 'systems', label: 'Systems', title: 'CPU and rooms',
-    blurb: 'CPU against its limit and target, where it goes, and every room in detail.' },
+  { key: 'waste', label: 'Waste', title: 'Waste',
+    blurb: 'What the colony loses in energy and CPU, to what and where, and whether it is shrinking.' },
+  { key: 'systems', label: 'Systems', title: 'CPU and memory',
+    blurb: 'CPU against its limit and target, where it goes, and what Memory costs.' },
   { key: 'layout', label: 'Layout', title: 'Room layouts',
     blurb: 'Each room\'s modular plan, what moving onto it costs, and where its rebuild stands. Pick a room to see the map.' },
 ];
@@ -229,6 +227,19 @@ watch(view, (v) => {
 });
 window.addEventListener('hashchange', () => { const v = fromHash(); if (v) view.value = v; });
 const currentView = computed(() => VIEWS.find((v) => v.key === view.value) || VIEWS[0]);
+function go(v) { if (VIEWS.some((x) => x.key === v)) view.value = v; }
+
+// Keys: 1-6 switch views, R refreshes. Not while typing, nor with a modifier
+// (browser shortcuts), nor under the room drawer.
+function onKey(e) {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+  const t = e.target;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  if (drawerRoomName.value) return;
+  const n = Number(e.key);
+  if (n >= 1 && n <= VIEWS.length) { view.value = VIEWS[n - 1].key; e.preventDefault(); }
+  else if (e.key === 'r' || e.key === 'R') { refreshAll(); e.preventDefault(); }
+}
 const shard = usePref('shard', 'all');
 
 const data = ref(null);
@@ -304,8 +315,17 @@ onMounted(() => {
   refreshAll();
   pollTimer = setInterval(refreshAll, POLL_MS);
   clockTimer = setInterval(() => { now.value = Date.now(); }, 5000);
+  window.addEventListener('keydown', onKey);
+  // The header's height, for what sticks under it (the section bar) and
+  // where a jumped-to section lands. It wraps on a narrow screen.
+  const header = document.querySelector('header');
+  if (header && window.ResizeObserver) {
+    headerObserver = new ResizeObserver(() => document.documentElement.style.setProperty('--header-h', `${header.offsetHeight}px`));
+    headerObserver.observe(header);
+  }
 });
-onUnmounted(() => { clearInterval(pollTimer); clearInterval(clockTimer); });
+let headerObserver = null;
+onUnmounted(() => { headerObserver?.disconnect(); clearInterval(pollTimer); clearInterval(clockTimer); window.removeEventListener('keydown', onKey); });
 watch(range, fetchHistory);
 
 // ── derived ────────────────────────────────────────────────────────────────
@@ -334,19 +354,6 @@ const cpuMeasure = computed(() => trueCpu(history.value));
 const avgCpu = computed(() => (cpuMeasure.value ? cpuMeasure.value.value : Number(data.value?.cpu?.used) || 0));
 // Target: where remote creeps stop spawning (18 since 2026-12-14).
 const cpuTarget = computed(() => Number(data.value?.cpu?.gates?.remoteSpawn) || cpuLimit.value * 0.9);
-const cpuTone = computed(() => (avgCpu.value > cpuLimit.value ? 'rose' : avgCpu.value > cpuTarget.value ? 'amber' : 'emerald'));
-const cpuSub = computed(() => {
-  const parts = [];
-  const botAvg = data.value?.cpu?.avg;
-  if (Number.isFinite(botAvg)) {
-    const oh = data.value?.cpu?.overhead;
-    parts.push(Number.isFinite(oh) && oh > 0 ? `bot avg ${botAvg.toFixed(1)} (+${oh.toFixed(1)} end of tick)` : `bot avg ${botAvg.toFixed(1)}`);
-  }
-  parts.push(`now ${Number(data.value?.cpu?.used || 0).toFixed(1)}`);
-  parts.push(`target ${cpuTarget.value}`);
-  return parts.join(' · ');
-});
-const bucketTone = computed(() => ((data.value?.cpu?.bucket ?? 10000) < 1000 && avgCpu.value > cpuLimit.value ? 'rose' : 'sky'));
 
 const pixelsSub = computed(() => {
   const px = data.value?.global?.pixels;
@@ -359,47 +366,15 @@ const pixelsSub = computed(() => {
 
 const gclEta = computed(() => currentEta(history.value.filter((r) => r.gcl_progress_total > 0),
   { progress: 'gcl_progress', total: 'gcl_progress_total', level: 'gcl_level' }));
-const gclSub = computed(() => {
-  const g = data.value?.global?.gcl;
-  if (!g?.progressTotal) return '';
-  const pct = `${Math.round((g.progress / g.progressTotal) * 100)}%`;
-  return gclEta.value?.msLeft ? `${pct} · next in ${fmtDuration(gclEta.value.msLeft)}` : pct;
-});
 
-// ── Gauges: each detail view's headline ratios ─────────────────────────────
+// ── Detail views: each one's headline ratios, as tiles ────────────────────
 const shareStatus = (share, good, warn) => (share >= good ? 'good' : share >= warn ? 'warning' : 'critical');
+// Growth has its own number strip (the GCL panel); Economy and Systems get these.
 
 const gauges = computed(() => {
   const d = data.value;
   if (!d) return [];
   const owned = ownedRooms.value;
-  if (view.value === 'growth') {
-    const g = d.global?.gcl || {};
-    const work = owned.reduce((n, r) => n + (r.upgradeWork || 0), 0);
-    const boosted = owned.reduce((n, r) => n + (r.boostedWork || 0), 0);
-    const chem = d.global?.chem;
-    const stock = chem ? (chem.stock?.GH2O || 0) + (chem.stock?.GH || 0) : 0;
-    const target = chem?.target || 3000;
-    const eta = gclEta.value;
-    return [
-      {
-        label: `To GCL ${(g.level || 0) + 1}`, value: g.progress || 0, max: g.progressTotal || 1,
-        display: `${g.progressTotal ? ((g.progress / g.progressTotal) * 100).toFixed(1) : 0}%`,
-        caption: eta?.msLeft ? `~${fmtDuration(eta.msLeft)} to go` : `${fmtCompact(g.progress || 0)} of ${fmtCompact(g.progressTotal || 0)}`,
-        status: 'neutral',
-      },
-      {
-        label: 'Upgrader WORK boosted', value: boosted, max: Math.max(1, work),
-        display: `${work ? Math.round((boosted / work) * 100) : 0}%`,
-        caption: `${boosted} of ${work} WORK`, status: shareStatus(work ? boosted / work : 0, 0.5, 0.25),
-      },
-      ...(chem ? [{
-        label: 'Boost stock', value: stock, max: target, display: fmtCompact(stock),
-        caption: `of ${fmtCompact(target)} target · GH2O ${fmtCompact(chem.stock?.GH2O || 0)}`,
-        status: shareStatus(stock / target, 0.66, 0.33),
-      }] : []),
-    ];
-  }
   if (view.value === 'economy') {
     const e = d.global?.energy?.total;
     const short = owned.filter((r) => r.policy === 'deficit' || r.policy === 'bootstrap').length;
@@ -445,6 +420,120 @@ const gauges = computed(() => {
   return [];
 });
 
+// Gauges as tiles: the ratio's figure, its caption, its state and a bar.
+const GAUGE_ICONS = {
+  'Energy to controllers': faArrowTrendUp, 'Rooms with a buffer': faBatteryHalf, 'Spent on spawning': faUsers,
+  CPU: faMicrochip, Bucket: faBucket, 'CPU per creep': faUsers,
+};
+const gaugeTiles = computed(() => gauges.value.map((g) => ({
+  label: g.label, icon: GAUGE_ICONS[g.label] || faChartArea, value: g.display, sub: g.caption, status: g.status,
+  meter: { value: g.value, max: g.max, status: g.status },
+})));
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+// Each detail view's answer, in a sentence.
+const summary = computed(() => {
+  const d = data.value;
+  if (!d) return null;
+  if (view.value === 'rooms') {
+    const flagged = ownedRooms.value.map((r) => ({ r, h: roomHealth(r) })).filter((x) => x.h.level !== 'good');
+    return {
+      status: roomsStatus.value,
+      headline: flagged.length ? `${plural(flagged.length, 'room')} of ${ownedRooms.value.length} to look at` : `All ${ownedRooms.value.length} rooms healthy`,
+      detail: flagged.map((x) => `${x.r.name}: ${x.h.reasons[0].text}`).join(' · '),
+    };
+  }
+  if (view.value === 'growth') {
+    const g = d.global?.gcl || {};
+    const eta = gclEta.value;
+    const boosts = factors.value.find((f) => f.key === 'boosts');
+    const chem = d.global?.chem;
+    return {
+      status: tabStatus.value.growth.level,
+      headline: eta?.msLeft
+        ? `GCL ${(g.level || 0) + 1} in ${fmtDuration(eta.msLeft)}${eta.perHour ? `, at ${fmtCompact(eta.perHour)} progress an hour` : ''}`
+        : `GCL ${g.level || 0}: measuring the rate`,
+      detail: [
+        boosts ? boosts.title.replace(/^Boosts:\s*/, '') : null,
+        chem ? (chem.step ? `the chain is making ${chem.step}` : 'the chain is idle') : null,
+      ].filter(Boolean).join(' · '),
+    };
+  }
+  if (view.value === 'economy') {
+    const e = energyTotal.value;
+    const short = ownedRooms.value.filter((r) => r.policy === 'deficit' || r.policy === 'bootstrap').length;
+    return {
+      status: energyStatus.value,
+      headline: e && e.in > 0
+        ? `Stores ${(e.banked || 0) >= 0 ? 'gaining' : 'drawing down'} ${Math.abs(e.banked || 0).toFixed(0)} a tick; ${Math.round((e.upgrade / e.in) * 100)}% of income reaches controllers`
+        : 'No energy flow reported yet',
+      detail: [
+        short ? `${plural(short, 'room')} in deficit or bootstrap` : 'no room in deficit',
+        underCap.value ? `${plural(underCap.value, 'RCL8 room')} held under the 15 cap` : null,
+        waste.value.energy.lost ? `${waste.value.energy.lost.toFixed(0)} a tick lost (see Waste)` : null,
+      ].filter(Boolean).join(' · '),
+      tiles: gaugeTiles.value,
+    };
+  }
+  if (view.value === 'systems') {
+    const v = avgCpu.value;
+    const h = history.value;
+    const b = Number(d.cpu?.bucket) || 0;
+    const db = h.length > 1 ? (h.at(-1).cpu_bucket || 0) - (h[0].cpu_bucket || 0) : null;
+    return {
+      status: worst(cpuMeter.value.status, bucketMeter.value.status),
+      headline: `CPU ${v.toFixed(1)} of ${cpuLimit.value}: ${Math.abs(cpuTarget.value - v).toFixed(1)} ${v <= cpuTarget.value ? 'under' : 'over'} the ${cpuTarget.value} target`,
+      detail: [
+        `bucket ${fmtCompact(b)}${db !== null && Math.abs(db) >= 50 ? ` (${db > 0 ? 'up' : 'down'} ${fmtCompact(Math.abs(db))} over ${range.value === 'all' ? 'all history' : range.value})` : ''}`,
+        v > cpuTarget.value ? 'remote creeps stop spawning above the target' : null,
+        v >= (d.cpu?.gates?.pixels || 17) ? `no pixels above ${d.cpu?.gates?.pixels || 17}` : null,
+      ].filter(Boolean).join(' · '),
+      tiles: gaugeTiles.value,
+    };
+  }
+  return null;
+});
+
+// Long views: their sections, each with its state where it has one.
+const sections = computed(() => ({
+  growth: [
+    { id: 'sec-gcl', label: 'GCL push' },
+    { id: 'sec-chem', label: 'Boost chemistry', status: tabStatus.value.growth.level },
+    { id: 'sec-power', label: 'Power' },
+    { id: 'sec-colonies', label: 'Colonisation' },
+  ],
+  economy: [
+    { id: 'sec-energy', label: 'Where the energy goes', status: energyStatus.value },
+    { id: 'sec-policy', label: 'Room policy' },
+    { id: 'sec-buffers', label: 'Buffers' },
+    { id: 'sec-remote', label: 'Remote mining' },
+    { id: 'sec-colony', label: 'Colony over time' },
+  ],
+  systems: [
+    { id: 'sec-cpu', label: 'CPU', status: cpuMeter.value.status },
+    { id: 'sec-memory', label: 'Memory' },
+  ],
+}[view.value] || []));
+
+// What a folded panel says in one line.
+const remoteActive = computed(() => Object.values(data.value?.global?.remote || {}).some((o) => o.active));
+const foldSummary = computed(() => {
+  const g = data.value?.global || {};
+  const chem = g.chem;
+  const power = g.power;
+  const exp = g.expansion;
+  const remote = Object.values(g.remote || {});
+  const paused = remote.filter((o) => !o.active).length;
+  return {
+    chem: chem ? `${chem.hub || ''}${chem.step ? ` making ${chem.step}` : ' idle'}` : '',
+    power: power ? `GPL ${power.gpl?.level ?? 0}${power.buyStatus ? ` · ${power.buyStatus}` : ''}` : '',
+    colonies: exp ? [exp.target ? `next ${exp.target}` : null, exp.colonies?.length ? plural(exp.colonies.length, 'young colony', 'young colonies') : null].filter(Boolean).join(' · ') : '',
+    remote: remote.length ? `${remote.length - paused} active${paused ? `, ${paused} paused` : ''}` : 'none',
+    memory: data.value?.memoryBytes ? `${fmtBytes(data.value.memoryBytes)}${Number.isFinite(data.value?.cpu?.overhead) ? ` · ${data.value.cpu.overhead.toFixed(1)} CPU a tick to write at end of tick` : ''}` : '',
+  };
+});
+
 // ── KPI meters: each value against its limit ──────────────────────────────
 const cpuMeter = computed(() => {
   const g = data.value?.cpu?.gates || {};
@@ -463,7 +552,9 @@ const bucketMeter = computed(() => {
   const b = Number(data.value?.cpu?.bucket) || 0;
   return {
     value: b, max: 10000,
-    status: b < 1000 ? 'critical' : b < 3000 ? 'warning' : 'good',
+    // With pixels on, the bucket cycles 0 → 10K by design; low is a problem
+    // only while CPU runs above its target and nothing refills it.
+    status: b < 3000 && avgCpu.value > cpuLimit.value ? 'critical' : b < 3000 && avgCpu.value > cpuTarget.value ? 'warning' : 'good',
     caption: `${Math.round(b / 100)}% of 10K${b >= 10000 ? ' · full' : ''}`,
   };
 });
@@ -491,11 +582,6 @@ const creditsMeter = computed(() => {
   };
 });
 
-const roomsSub = computed(() => {
-  const free = (data.value?.global?.gcl?.level || 0) - ownedRooms.value.length;
-  return free > 0 ? `${free} free slot${free === 1 ? '' : 's'}` : 'at the GCL cap';
-});
-
 const creditsDelta = computed(() => {
   const h = history.value;
   if (h.length < 2) return null;
@@ -519,12 +605,128 @@ const marketSub = computed(() => {
   if (parts.length) return `spent ${parts.join(', ')}`;
   // Not buying: say why (the bot reports the reason), so a silent buyer
   // is visible.
-  return m.energyBuyStatus ? `not buying: ${m.energyBuyStatus}` : 'no buying this window';
+  if (!m.energyBuyStatus) return 'no buying this window';
+  return /^not buying/.test(m.energyBuyStatus) ? m.energyBuyStatus : `not buying: ${m.energyBuyStatus}`;
 });
 
 const alerts = computed(() => buildAlerts({ data: data.value ? { ...data.value, rooms: rooms.value } : null, history: history.value }));
-// The Overview tab's badge: critical and warning alerts.
-const alertBadge = computed(() => alerts.value.filter((a) => a.level !== 'info').length || null);
+// ── Overview vitals: one tile per area, each going to its view ────────────
+const energyTotal = computed(() => data.value?.global?.energy?.total || null);
+const factors = computed(() => limitingFactors(data.value ? { ...data.value, rooms: rooms.value } : null));
+const energyLever = computed(() => factors.value.find((f) => f.key === 'energy') || null);
+const underCap = computed(() => ownedRooms.value.filter((r) => r.rcl >= 8 && r.budget && r.budget.allowance < 14.5).length);
+const roomLevels = computed(() => ownedRooms.value.map((r) => roomHealth(r).level));
+const roomsStatus = computed(() => roomLevels.value.reduce((l, x) => worst(l, x), 'good'));
+const roomsFlagged = computed(() => roomLevels.value.filter((l) => l !== 'good').length);
+
+const energyStatus = computed(() => {
+  const e = energyTotal.value;
+  const short = ownedRooms.value.filter((r) => r.policy === 'deficit' || r.policy === 'bootstrap').length;
+  const share = e && e.in > 0 ? e.upgrade / e.in : null;
+  // Rooms whose budget holds upgrading under the cap: the same call as the
+  // Energy line of "What limits GCL", so the two never disagree.
+  const lever = energyLever.value;
+  return worst(
+    short >= 5 ? 'critical' : short >= 2 ? 'warning' : 'good',
+    share === null ? 'good' : share >= 0.45 ? 'good' : 'warning',
+    lever && lever.tone !== 'emerald' ? 'warning' : 'good',
+  );
+});
+
+const vitals = computed(() => {
+  const d = data.value;
+  if (!d) return [];
+  const g = d.global?.gcl || {};
+  const gclPct = g.progressTotal ? (g.progress / g.progressTotal) * 100 : 0;
+  const eta = gclEta.value;
+  const e = energyTotal.value;
+  const level = g.level || 0;
+  const free = level - ownedRooms.value.length;
+  const gclRateDown = (d.global?.watchdog || []).some((f) => f.code === 'gcl-rate');
+  return [
+    {
+      label: 'GCL', icon: faArrowUpRightDots, to: 'growth', toLabel: 'Growth',
+      value: level, unit: `${gclPct.toFixed(1)}% → ${level + 1}`,
+      sub: eta?.msLeft ? `next in ${fmtDuration(eta.msLeft)}${eta.perHour ? ` · ${fmtCompact(eta.perHour)}/h` : ''}` : 'measuring the rate…',
+      status: gclRateDown ? 'warning' : 'neutral',
+      meter: gclMeter.value,
+      spark: history.value.filter((r) => r.gcl_progress_total).map((r) => r.gcl_progress / r.gcl_progress_total),
+    },
+    {
+      label: 'CPU', icon: faMicrochip, to: 'systems', toLabel: 'Systems',
+      value: avgCpu.value.toFixed(1), unit: `/ ${cpuLimit.value}`,
+      sub: `target ${cpuTarget.value} · bucket ${fmtCompact(d.cpu?.bucket || 0)}${bucketMeter.value.status !== 'good' ? ' and low' : ''}`,
+      status: worst(cpuMeter.value.status, bucketMeter.value.status), meter: cpuMeter.value,
+      spark: history.value.map((r) => r.cpu_used),
+    },
+    {
+      label: 'Waste', icon: faFire, to: 'waste', toLabel: 'Waste',
+      value: waste.value.energy.lost.toFixed(0), unit: '/t energy lost',
+      sub: [
+        waste.value.energy.potential ? `${Math.round((waste.value.energy.lost / waste.value.energy.potential) * 100)}% of ${waste.value.energy.capKnown ? 'source energy' : 'income'}` : null,
+        waste.value.measured ? `${waste.value.cpu.lost.toFixed(1)} CPU lost` : null,
+      ].filter(Boolean).join(' · ') || 'from the ledger',
+      status: wasteStatus.value,
+      meter: waste.value.energy.potential ? { value: waste.value.energy.lost, max: waste.value.energy.potential, status: wasteStatus.value } : null,
+      spark: history.value.map((r) => {
+        const m = r.metrics || {};
+        if (m.energy_other === undefined) return null;
+        return (m.waste_unharvested || 0) + Math.max(0, (m.energy_other || 0) - (m.waste_decay || 0)) + (m.energy_linkLoss || 0) + (m.waste_decay || 0) + (m.waste_early || 0);
+      }),
+    },
+    {
+      label: 'Energy', icon: faBolt, to: 'economy', toLabel: 'Economy',
+      value: e ? fmtSigned(e.banked || 0, (n) => n.toFixed(0)) : '—', unit: e ? '/t banked' : '',
+      sub: [
+        e && e.in > 0 ? `${Math.round((e.upgrade / e.in) * 100)}% upgrading` : 'no energy flow reported',
+        underCap.value ? `${underCap.value} under cap` : null,
+      ].filter(Boolean).join(' · '),
+      status: energyStatus.value,
+      meter: e && e.in > 0 ? { value: e.upgrade, max: e.in, status: energyStatus.value, markers: [{ at: e.in * 0.6, label: '60% to controllers' }] } : null,
+      spark: history.value.map((r) => r.metrics?.energy_banked ?? null),
+    },
+    {
+      label: 'Rooms', icon: faLayerGroup, to: 'rooms', toLabel: 'Rooms',
+      value: ownedRooms.value.length, unit: `/ ${level || '—'}`,
+      sub: [roomsFlagged.value ? `${roomsFlagged.value} to look at` : 'all healthy', free > 0 ? `${free} free slot${free === 1 ? '' : 's'}` : 'at GCL cap'].join(' · '),
+      status: roomsStatus.value,
+      meter: ownedRooms.value.length ? { value: ownedRooms.value.length - roomsFlagged.value, max: ownedRooms.value.length, status: roomsStatus.value } : null,
+      spark: history.value.map((r) => r.owned_rooms || r.total_rooms),
+    },
+    {
+      label: 'Credits', icon: faCoins, to: 'economy', toLabel: 'Economy',
+      value: fmtCompact(d.global?.credits || 0),
+      delta: creditsDelta.value,
+      sub: marketSub.value,
+      status: creditsMeter.value.status, meter: creditsMeter.value,
+      spark: history.value.map((r) => r.credits),
+    },
+  ];
+});
+
+// Energy lost against what the sources give: under 8% is fine, over 15% a problem.
+const waste = computed(() => wasteReport(data.value ? { ...data.value, rooms: rooms.value } : null, { avgCpu: avgCpu.value, history: history.value }));
+const wasteStatus = computed(() => {
+  const e = waste.value.energy;
+  if (!e.potential) return 'neutral';
+  const share = e.lost / e.potential;
+  return share <= 0.08 ? 'good' : share <= 0.15 ? 'warning' : 'critical';
+});
+
+// ── View tabs: each one's state, so a problem shows before it is opened ───
+const TONE_LEVEL = { rose: 'critical', amber: 'warning', emerald: 'good' };
+const tabStatus = computed(() => {
+  const al = alerts.value.filter((a) => a.level !== 'info');
+  const boosts = factors.value.find((f) => f.key === 'boosts');
+  return {
+    overview: { count: al.length || null, level: al.reduce((l, a) => worst(l, a.level), 'good') },
+    rooms: { count: roomsFlagged.value || null, level: roomsStatus.value },
+    growth: { level: boosts ? TONE_LEVEL[boosts.tone] || 'good' : 'good' },
+    economy: { level: worst(energyStatus.value, creditsMeter.value.status) },
+    systems: { level: worst(cpuMeter.value.status, bucketMeter.value.status) },
+    waste: { level: wasteStatus.value === 'neutral' ? 'good' : wasteStatus.value },
+  };
+});
 
 // ── drawer ─────────────────────────────────────────────────────────────────
 const drawerRoom = computed(() => rooms.value.find((r) => r.name === drawerRoomName.value) || null);

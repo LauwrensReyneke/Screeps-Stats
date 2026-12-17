@@ -1,0 +1,127 @@
+<template>
+  <!-- Every owned room as a tile, worst first: its state, why, its bank and
+       its controller. A tile opens the room's drawer. -->
+  <section class="card px-5 py-4">
+    <header class="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <font-awesome-icon :icon="faTableCells" class="text-sm text-indigo-500" />
+      <h2 class="text-[15px] font-bold text-slate-900">Rooms</h2>
+      <span class="flex items-center gap-2 text-xs font-bold">
+        <span v-if="tally.critical" class="text-rose-600">{{ tally.critical }} act</span>
+        <span v-if="tally.warning" class="text-amber-600">{{ tally.warning }} watch</span>
+        <span class="text-emerald-600">{{ tally.good }} OK</span>
+      </span>
+      <button type="button" class="ml-auto text-xs font-bold text-indigo-600 hover:text-indigo-800" @click="$emit('all')">
+        Table<span v-if="remoteCount"> + {{ remoteCount }} remote</span> <font-awesome-icon :icon="faArrowRight" class="text-[9px]" />
+      </button>
+    </header>
+
+    <p v-if="!tiles.length" class="py-8 text-center text-sm text-slate-400">No owned rooms.</p>
+
+    <ul v-else class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+      <li v-for="t in tiles" :key="t.room.name">
+        <button
+          type="button"
+          class="group relative flex h-full w-full flex-col overflow-hidden rounded-xl border bg-white py-2 pl-3.5 pr-2.5 text-left transition-colors hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+          :class="STATE[t.level].border"
+          :title="t.reasons.map((r) => r.text).join(' · ') || 'healthy'"
+          @click="$emit('open', t.room.name)"
+        >
+          <span class="absolute inset-y-0 left-0 w-1" :class="STATE[t.level].bar"></span>
+
+          <span class="flex items-center gap-1.5">
+            <span class="text-sm font-extrabold text-slate-900">{{ t.room.name }}</span>
+            <span class="rounded bg-slate-100 px-1 text-[10px] font-extrabold tabular-nums text-slate-600" :title="`controller level ${t.room.rcl}`">RCL{{ t.room.rcl }}</span>
+            <font-awesome-icon v-if="t.room.gclFocus" :icon="faArrowUpRightDots" class="text-[10px] text-violet-500" title="GCL focus" />
+            <font-awesome-icon v-if="t.rebuilding" :icon="faRulerCombined" class="text-[10px] text-sky-500" title="rebuilding onto its modular plan" />
+            <font-awesome-icon :icon="STATE[t.level].icon" class="ml-auto text-xs" :class="STATE[t.level].fg" :title="STATE[t.level].word" />
+          </span>
+
+          <span class="mt-1 flex items-baseline gap-1.5 text-xs">
+            <span class="font-bold tabular-nums text-slate-800">{{ fmtCompact(t.stored) }}</span>
+            <span class="text-slate-400">stored</span>
+            <span v-if="t.delta !== null" class="ml-auto font-bold tabular-nums" :class="t.delta >= 0 ? 'text-emerald-600' : 'text-rose-600'">{{ fmtSigned(t.delta) }}</span>
+          </span>
+
+          <!-- RCL8: upgrade rate against the 15 cap. Below: progress to the next level. -->
+          <span class="mt-1.5 block">
+            <Meter :value="t.ctl.value" :max="t.ctl.max" :status="t.ctl.status" :label="t.ctl.label" thin />
+          </span>
+          <span class="mt-0.5 flex justify-between text-[11px] text-slate-500">
+            <span>{{ t.ctl.label }}</span>
+            <span class="tabular-nums">{{ t.ctl.display }}</span>
+          </span>
+
+          <span v-if="t.reasons.length" class="mt-1 truncate text-[11px] font-semibold" :class="STATE[t.level].fg">{{ t.reasons[0].text }}<span v-if="t.reasons.length > 1"> +{{ t.reasons.length - 1 }}</span></span>
+        </button>
+      </li>
+    </ul>
+  </section>
+</template>
+
+<script setup>
+import { computed } from 'vue';
+import {
+  faTableCells, faArrowRight, faArrowUpRightDots, faRulerCombined, faCircleCheck, faTriangleExclamation, faCircleExclamation,
+} from '@fortawesome/free-solid-svg-icons';
+import Meter from './Meter.vue';
+import { fmtCompact, fmtSigned } from '../lib/format.js';
+import { storedEnergy } from '../lib/derive.js';
+import { roomHealth, LEVEL_RANK } from '../lib/health.js';
+
+const props = defineProps({
+  rooms: { type: Array, default: () => [] },
+  roomSeries: { type: Object, default: () => ({}) },
+});
+defineEmits(['open', 'all']);
+
+const RCL8_CAP = 15;
+
+const STATE = {
+  good: { bar: 'bg-emerald-500/70', border: 'border-slate-200', fg: 'text-emerald-500', icon: faCircleCheck, word: 'OK' },
+  warning: { bar: 'bg-amber-500', border: 'border-amber-200', fg: 'text-amber-600', icon: faTriangleExclamation, word: 'Watch' },
+  critical: { bar: 'bg-rose-500', border: 'border-rose-300', fg: 'text-rose-600', icon: faCircleExclamation, word: 'Act' },
+};
+
+function storedDelta(name) {
+  const s = props.roomSeries[name];
+  if (!s || s.length < 2) return null;
+  const v = (p) => (p.storage_energy || 0) + (p.terminal_energy || 0);
+  return v(s.at(-1)) - v(s[0]);
+}
+
+function controller(r) {
+  if (r.rcl >= 8) {
+    const rate = Number(r.upgradePerTick) || 0;
+    return {
+      label: 'upgrade', value: rate, max: RCL8_CAP, display: `${rate.toFixed(rate % 1 ? 1 : 0)} / ${RCL8_CAP}`,
+      // Under the cap is what "What limits GCL" counts against energy.
+      status: rate >= RCL8_CAP - 0.5 ? 'good' : 'warning',
+    };
+  }
+  const pct = r.controllerProgressTotal ? Math.min(1, r.controllerProgress / r.controllerProgressTotal) : 0;
+  return { label: `to RCL ${r.rcl + 1}`, value: pct, max: 1, display: `${Math.round(pct * 100)}%`, status: 'neutral' };
+}
+
+const owned = computed(() => props.rooms.filter((r) => r.owned));
+const remoteCount = computed(() => props.rooms.length - owned.value.length);
+
+const tiles = computed(() => owned.value
+  .map((room) => {
+    const h = roomHealth(room);
+    const stage = room.layout?.stage;
+    return {
+      room,
+      level: h.level,
+      reasons: h.reasons,
+      stored: storedEnergy(room),
+      delta: storedDelta(room.name),
+      ctl: controller(room),
+      rebuilding: ['staging', 'deconstructing', 'rebuilding'].includes(stage),
+    };
+  })
+  .sort((a, b) => LEVEL_RANK[b.level] - LEVEL_RANK[a.level]
+    || b.reasons.length - a.reasons.length
+    || a.room.name.localeCompare(b.room.name)));
+
+const tally = computed(() => tiles.value.reduce((c, t) => { c[t.level] = (c[t.level] || 0) + 1; return c; }, { good: 0 }));
+</script>

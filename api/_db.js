@@ -191,7 +191,24 @@ export function metricsOf(s) {
   }
   const e = s.global?.energy?.total;
   if (e) {
-    for (const k of ['in', 'upgrade', 'spawn', 'banked', 'bought', 'remote']) put(`energy_${k}`, e[k]);
+    for (const k of ['in', 'upgrade', 'spawn', 'banked', 'bought', 'remote', 'harvest', 'linkLoss', 'freight', 'other']) put(`energy_${k}`, e[k]);
+    put('energy_repair', (Number(e.repair) || 0) + (Number(e.towerRepair) || 0));
+  }
+  // Waste (bot lib.waste, ECO-37): energy left in the sources (capacity less
+  // the ledger's harvest, per room), decaying on the ground, and in creeps
+  // that died early; CPU a full bucket lost and idle creeps cost.
+  const perRoom = s.global?.energy?.rooms || {};
+  const withCap = owned.filter((r) => r.harvestCap !== null && r.harvestCap !== undefined);
+  if (withCap.length) {
+    put('waste_unharvested', withCap.reduce((n, r) => n + Math.max(0, r.harvestCap - (Number(perRoom[r.name]?.harvest) || 0)), 0));
+    put('harvestCap', withCap.reduce((n, r) => n + r.harvestCap, 0));
+    put('waste_decay', owned.reduce((n, r) => n + (Number(r.decay) || 0), 0));
+  }
+  const w = s.global?.waste;
+  if (w) {
+    put('waste_cpuOverflow', w.cpuOverflow);
+    put('waste_early', w.early?.energy);
+    put('waste_idleCpu', Object.values(w.idle || {}).reduce((n, v) => n + (Number(v.idleCpu) || 0), 0));
   }
   const remote = s.global?.remote;
   if (remote) {

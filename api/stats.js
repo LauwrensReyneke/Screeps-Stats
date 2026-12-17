@@ -301,6 +301,24 @@ function normalizeStats(raw, fallbackShard) {
     };
   }
 
+  // What the colony loses that the ledger does not name (bot lib.waste, ECO-37).
+  if (rawGlobal.waste && typeof rawGlobal.waste === 'object') {
+    const w = rawGlobal.waste;
+    const early = w.early && typeof w.early === 'object' ? w.early : {};
+    global.waste = {
+      ticks: num(w.ticks, 0),
+      cpuOverflow: num(w.cpuOverflow, 0),
+      early: {
+        creeps: num(early.creeps, 0),
+        energy: num(early.energy, 0),
+        roles: Object.fromEntries(Object.entries(early.roles || {}).map(([k, v]) => [k, num(v, 0)])),
+      },
+      idle: Object.fromEntries(Object.entries(w.idle && typeof w.idle === 'object' ? w.idle : {})
+        .filter(([, v]) => v && typeof v === 'object')
+        .map(([k, v]) => [k, { runs: num(v.runs, 0), idle: num(v.idle, 0), idleCpu: num(v.idleCpu, 0) }])),
+    };
+  }
+
   if (rawGlobal.memory && typeof rawGlobal.memory === 'object' && Array.isArray(rawGlobal.memory.keys)) {
     const m = rawGlobal.memory;
     global.memory = {
@@ -456,7 +474,16 @@ function normalizeRoom(r, fallbackShard) {
     storageEnergy:           firstFinite(r.storageEnergy, r.storage?.energy, r.storage?.store?.energy),
     terminalEnergy:          firstFinite(r.terminalEnergy, r.terminal?.energy, r.terminal?.store?.energy),
     hostiles:                num(r.hostiles, 0),
+    // Waste inputs (bot lib.waste, ECO-37); null from a bot before them.
+    sources:                 optNum(r.sources),
+    harvestCap:              optNum(r.harvestCap),
+    dropped:                 optNum(r.dropped),
+    decay:                   optNum(r.decay),
   };
+}
+
+function optNum(v) {
+  return v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v);
 }
 
 export default async function handler(req, res) {

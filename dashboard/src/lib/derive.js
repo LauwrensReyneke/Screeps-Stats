@@ -67,7 +67,8 @@ export function storedEnergy(room) {
 
 /**
  * Everything worth a human's attention right now, most severe first.
- * @returns {{level: 'critical'|'warning'|'info', title: string, detail: string, room?: string}[]}
+ * room: opens that room's drawer; view: where to look otherwise.
+ * @returns {{level: 'critical'|'warning'|'info', title: string, detail: string, room?: string, view?: string}[]}
  */
 export function buildAlerts({ data, history }) {
   const alerts = [];
@@ -93,6 +94,7 @@ export function buildAlerts({ data, history }) {
         : `${f.room} ${WATCHDOG_TITLE[f.code] || f.code}`,
       detail: `${f.detail} · for ${Number(f.ticks).toLocaleString('en')} ticks (watchdog)`,
       room: f.room === 'colony' ? undefined : f.room,
+      view: f.code === 'gcl-rate' || f.code === 'labs-idle' || f.code === 'no-upgrader' ? 'growth' : 'economy',
     });
   }
 
@@ -143,9 +145,9 @@ export function buildAlerts({ data, history }) {
     // between the pixel gate and it is CPU spent on purpose.
     const target = Number(data.cpu?.gates?.remoteSpawn) || limit * 0.9;
     if (limit && avg > limit) {
-      alerts.push({ level: 'critical', title: 'CPU over limit', detail: `averaging ${avg.toFixed(1)} of ${limit} — the bucket is draining` });
+      alerts.push({ level: 'critical', title: 'CPU over limit', detail: `averaging ${avg.toFixed(1)} of ${limit} — the bucket is draining`, view: 'systems' });
     } else if (limit && avg > target) {
-      alerts.push({ level: 'warning', title: 'CPU over target', detail: `averaging ${avg.toFixed(1)}, target ${target} — remote creeps stop spawning above it` });
+      alerts.push({ level: 'warning', title: 'CPU over target', detail: `averaging ${avg.toFixed(1)}, target ${target} — remote creeps stop spawning above it`, view: 'systems' });
     }
   }
 
@@ -380,7 +382,7 @@ export function economyAlerts({ data, history }) {
         level: 'warning',
         title: `Boost chain idle for ${idleFor.toLocaleString('en')} ticks`,
         detail: [chem.labs?.blocker, lim ? `no ${lim.resource} for sale under ${lim.price}` : null].filter(Boolean).join(' · '),
-        room: chem.hub,
+        view: 'growth',
       });
     }
     if (chem.roomsShort > 0 && !chem.shipping && !chem.step) {
@@ -389,15 +391,15 @@ export function economyAlerts({ data, history }) {
         level: 'warning',
         title: `${chem.roomsShort} boost room${chem.roomsShort === 1 ? '' : 's'} waiting, nothing to ship`,
         detail: `hub holds GH2O ${Math.round(h.GH2O || 0)}, GH ${Math.round(h.GH || 0)} (ships from 300)`,
-        room: chem.hub,
+        view: 'growth',
       });
     }
   }
   for (const [name, o] of Object.entries(data.global?.remote || {})) {
     if (o.active && o.judged && o.epc !== null && o.epc < 30) {
-      alerts.push({ level: 'warning', title: `Remote ${name} returns ${o.epc} energy/CPU`, detail: `under 30: it will be paused (home ${o.home})`, room: name });
+      alerts.push({ level: 'warning', title: `Remote ${name} returns ${o.epc} energy/CPU`, detail: `under 30: it will be paused (home ${o.home})`, view: 'economy' });
     } else if (!o.active && o.pausedFor > 0) {
-      alerts.push({ level: 'info', title: `Remote ${name} paused`, detail: `${o.pausedFor.toLocaleString('en')} ticks left · ${o.strikes} failed window${o.strikes === 1 ? '' : 's'} in a row`, room: name });
+      alerts.push({ level: 'info', title: `Remote ${name} paused`, detail: `${o.pausedFor.toLocaleString('en')} ticks left · ${o.strikes} failed window${o.strikes === 1 ? '' : 's'} in a row`, view: 'economy' });
     }
   }
   const burn = creditBurn(history);
@@ -406,6 +408,7 @@ export function economyAlerts({ data, history }) {
       level: 'warning',
       title: `Credits reach the 1M reserve in ~${burn.daysToFloor.toFixed(1)} days`,
       detail: `${Math.round(burn.perDay / 1e5) / 10}M a day over the range; below the 1M reserve the bot stops buying chain minerals`,
+      view: 'economy',
     });
   }
   return alerts;

@@ -3,29 +3,43 @@
 A dashboard for a Screeps colony. It reads the stats frame your bot writes
 to **memory segment 0**, stores a history in SQLite, and shows:
 
-- **Needs attention:**
-  - distressed rooms (from the bot's health watchdog);
-  - attacks and decaying controllers;
-  - starved rooms;
-  - CPU near or over its limit.
-- **KPIs:**
-  - CPU (range average against the limit) and the bucket, with pixels earned;
-  - GCL with the ETA to the next level;
-  - rooms owned against the GCL cap;
-  - creeps with CPU per creep;
-  - credits with their change over the range.
-- **CPU:** usage against the limit and the 85% pixel gate, plus CPU **by
+- **Overview**, read top to bottom in a few seconds:
+  - **the verdict**: "All clear" or what needs you (distressed rooms, attacks,
+    decaying controllers, starved rooms, CPU over target, the boost chain,
+    credits). Each item opens its room or the view that shows it;
+  - **six vital signs**: GCL, CPU (with the bucket), waste, energy, rooms and credits, each with
+    its state in a word (OK, Watch, Act), its limit and its trend. A tile opens
+    its view;
+  - **every room** as a tile, worst first: its state and why, stored energy
+    and its change, and the controller (upgrade rate against the 15 cap at
+    RCL8, otherwise progress to the next level). A tile opens the room;
+  - **what limits GCL**, ranked by the progress at stake.
+- **Rooms:** every room in a sortable table: controller level with an ETA to
+  the next RCL, spawn energy, stored energy and its trend, creeps, upgrade
+  rate, room CPU and status. Select a room for its detail drawer.
+- **Waste:** what the colony loses, in energy and in CPU, and to what:
+  energy left in the sources, unaccounted, link losses, decay on the ground,
+  creeps that die early; idle creeps and CPU thrown away at a full bucket;
+  overhead (freight, repairs, creep CPU above the 0.2 floor, end-of-tick
+  writes, collecting the stats). Where the sources' energy goes, the leaks
+  ranked with why each happens and the rooms it happens in, the leaks over
+  time, by room, and idle creeps by role. Sources, decay, early deaths, idle
+  runs and bucket overflow need the bot's waste metrics (ECO-37).
+- **Systems:** CPU usage against the limit and the 85% pixel gate, plus CPU **by
   role** (table and stacked history) and **by phase**.
-- **Colony:** stored energy per room, population by role, credits, and GCL
-  progress.
-- **Rooms:** controller level with an ETA to the next RCL, spawn energy,
-  stored energy and its trend, creeps, room CPU, and status. Select a room
-  for its detail drawer.
-
+- **Growth** and **Economy:** GCL and the boost chain; where the energy comes
+  from and goes, remote mining, credits and the colony over time.
 - **Layout:** each room's modular plan as a map (*Changes*: kept, removed
   and built; *Plan*; *Now*), where its rebuild stands, what moving costs and
   saves, the CPU pilot, and buttons to start, pause, resume or stop a room's
   rebuild and to show its plan in the game.
+
+Each view tab carries its state (a count, or an amber or red dot), so a
+problem shows before the view is opened. Each detail view leads with its
+answer in a sentence and its headline numbers; long views have a bar to jump
+between their sections, and panels that rarely change (power, colonisation,
+memory) fold to one line until opened. Keys: `1`–`7` switch views, `R`
+refreshes.
 
 Your Screeps token never reaches the browser: every Screeps call goes
 through the API functions.
@@ -49,10 +63,12 @@ Browser ──► /api/stats   ──► Screeps API (memory segment 0)
 ├── dashboard/          # Vue 3 + Vite + Tailwind
 │   └── src/
 │       ├── App.vue               # data loading and layout
-│       ├── components/           # header, KPI cards, panels, rooms table, room drawer
+│       ├── components/           # header, verdict, vital tiles, room grid, panels, rooms table, room drawer
 │       └── lib/
 │           ├── apex.js           # ApexCharts defaults (Karla, light grid)
 │           ├── derive.js         # ETAs and alerts
+│           ├── health.js         # one state per room and per area (OK / Watch / Act)
+│           ├── waste.js          # energy and CPU lost, by cause and room
 │           ├── format.js         # number and time formatting
 │           └── prefs.js          # UI preferences in localStorage
 ├── server.js           # local Express wrapper around api/*.js
@@ -148,7 +164,14 @@ Anything missing is treated as zero or empty.
   phases: { creeps: 14.2, spawns: 0.6, ... },          // CPU per main-loop phase
   roles: { miner: { count, cpu, cpuPer }, ... },       // CPU per creep role
   cpuPerCreep, creepCount, roomCount, memoryBytes,
-  global: { gcl: { level, progress, progressTotal }, credits, pixels },
+  global: {
+    gcl: { level, progress, progressTotal }, credits, pixels,
+    waste: {                                             // lib.waste (ECO-37)
+      ticks, cpuOverflow,                                // CPU a tick lost at a full bucket
+      early: { creeps, energy, roles },                  // creeps that died with life left
+      idle: { lorry: { runs, idle, idleCpu }, ... },     // runs that neither moved nor acted
+    },
+  },
   rooms: {
     W1N1: {
       shard, owned, rcl,
@@ -160,6 +183,7 @@ Anything missing is treated as zero or empty.
       hostiles, hostileOffence,
       distress: ['no miner for 400 ticks', ...],         // health watchdog reasons
       creeps, spawns, defense, towers, links, planner,   // room CPU by phase
+      sources, harvestCap, dropped, decay,               // waste inputs (ECO-37)
     },
   },
 }

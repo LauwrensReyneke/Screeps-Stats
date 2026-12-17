@@ -6,7 +6,7 @@
           <img :src="logo" alt="Screeps" class="h-5 w-auto" />
         </div>
         <div class="leading-tight">
-          <h1 class="text-base font-extrabold tracking-tight text-slate-900">Colony overview</h1>
+          <h1 class="text-base font-extrabold tracking-tight text-slate-900">Colony</h1>
           <p class="text-xs font-medium text-slate-500">
             <span v-if="tick">Tick {{ fmtInt(tick) }}</span>
             <span v-if="shardCount"> · {{ shardCount }} shard{{ shardCount === 1 ? '' : 's' }}</span>
@@ -84,15 +84,27 @@
          below the edge made the bar scroll (a scrollbar beside the tabs). -->
     <nav class="no-scrollbar mx-auto mt-2 flex w-full max-w-[1400px] gap-1 overflow-x-auto overflow-y-hidden px-4 sm:px-6" aria-label="Views">
       <button
-        v-for="v in views" :key="v.key" type="button"
+        v-for="(v, i) in views" :key="v.key" type="button"
         class="relative flex shrink-0 items-center gap-2 px-3 pb-2.5 pt-1.5 text-sm font-bold transition-colors focus:outline-none focus-visible:text-indigo-600"
         :class="view === v.key ? 'text-slate-900' : 'text-slate-500 hover:text-slate-800'"
         :aria-current="view === v.key ? 'page' : undefined"
+        :title="`${v.label} (${i + 1})${STATE_WORD[badges[v.key]?.level] ? ' · ' + STATE_WORD[badges[v.key].level] : ''}`"
         @click="$emit('update:view', v.key)"
       >
         <font-awesome-icon :icon="VIEW_ICONS[v.key]" class="text-xs" :class="view === v.key ? 'text-indigo-500' : 'text-slate-400'" />
         {{ v.label }}
-        <span v-if="badges[v.key]" class="rounded-full bg-amber-100 px-1.5 text-[11px] font-bold tabular-nums text-amber-700">{{ badges[v.key] }}</span>
+        <!-- The view's state: a count when there are things to look at,
+             otherwise a dot when it is not all good. -->
+        <span
+          v-if="badges[v.key]?.count"
+          class="rounded-full px-1.5 text-[11px] font-bold tabular-nums"
+          :class="badges[v.key].level === 'critical' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'"
+        >{{ badges[v.key].count }}</span>
+        <span
+          v-else-if="DOT[badges[v.key]?.level]"
+          class="size-2 rounded-full" :class="DOT[badges[v.key].level]"
+          :aria-label="STATE_WORD[badges[v.key].level]"
+        ></span>
         <span v-if="view === v.key" class="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-indigo-500"></span>
       </button>
     </nav>
@@ -104,7 +116,7 @@ import { computed } from 'vue';
 import { RadioGroup, RadioGroupLabel, RadioGroupOption, Listbox, ListboxButton, ListboxOptions, ListboxOption } from '@headlessui/vue';
 import {
   faLayerGroup, faChevronDown, faCheck, faRotateRight, faCircleHalfStroke, faSun, faMoon,
-  faHouse, faArrowTrendUp, faBolt, faMicrochip, faRulerCombined,
+  faHouse, faArrowTrendUp, faBolt, faMicrochip, faRulerCombined, faTableCells, faFire,
 } from '@fortawesome/free-solid-svg-icons';
 import { themePref, cycleTheme } from '../lib/theme.js';
 import logo from '../assets/screeps.svg';
@@ -125,7 +137,10 @@ const props = defineProps({
 });
 defineEmits(['update:range', 'update:shard', 'update:view', 'refresh']);
 
-const VIEW_ICONS = { overview: faHouse, growth: faArrowTrendUp, economy: faBolt, systems: faMicrochip, layout: faRulerCombined };
+const VIEW_ICONS = { overview: faHouse, rooms: faTableCells, waste: faFire, growth: faArrowTrendUp, economy: faBolt, systems: faMicrochip, layout: faRulerCombined };
+// Only states worth a glance get a dot.
+const DOT = { warning: 'bg-amber-500', critical: 'bg-rose-500' };
+const STATE_WORD = { warning: 'needs watching', critical: 'needs action' };
 const themeLabel = computed(() => ({ system: 'Auto', light: 'Light', dark: 'Dark' }[themePref.value] || 'Auto'));
 const themeIcon = computed(() => ({ system: faCircleHalfStroke, light: faSun, dark: faMoon }[themePref.value] || faCircleHalfStroke));
 

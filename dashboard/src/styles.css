@@ -121,3 +121,13 @@
   .rise { animation: none; }
   .card-lift, .card-lift:hover { transition: none; transform: none; }
 }
+
+/* Keyboard hints in the footer. */
+.kbd {
+  @apply inline-flex min-w-[1.25rem] items-center justify-center rounded border border-slate-300 bg-white px-1 font-sans text-[10px] font-bold text-slate-500;
+}
+
+/* A section jumped to lands under the header and the section bar. */
+.fold {
+  scroll-margin-top: calc(var(--header-h, 97px) + 56px);
+}

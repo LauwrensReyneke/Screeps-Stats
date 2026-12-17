@@ -13,7 +13,9 @@ to **memory segment 0**, stores a history in SQLite, and shows:
   - **every room** as a tile, worst first: its state and why, stored energy
     and its change, and the controller (upgrade rate against the 15 cap at
     RCL8, otherwise progress to the next level), with its bank over the range
-    as a sparkline. A tile opens the room;
+    as a sparkline, and its creeps: how many, and how many of each role as
+    icons (a key above the tiles; a miner, lorry or upgrader the room lacks
+    shows at 0 in red). A tile opens the room;
   - **what limits GCL**, ranked by the progress at stake;
   - **when**: what happens at the present rate, soonest first (the bucket
     empty, a room starved, credits at the reserve, the next RCL and GCL, a

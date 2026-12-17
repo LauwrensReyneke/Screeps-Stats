@@ -77,7 +77,17 @@
               </div>
             </td>
 
-            <td class="px-4 py-2.5 text-right tabular-nums text-slate-700">{{ room.creeps }}</td>
+            <td class="px-4 py-2.5 text-right">
+              <div class="font-bold tabular-nums text-slate-900">{{ room.creeps }}</div>
+              <div class="mt-0.5 flex flex-wrap justify-end gap-0.5">
+                <span
+                  v-for="c in roleChips(room)" :key="c.key"
+                  class="inline-flex items-center gap-0.5 rounded px-1 text-[10px] font-bold tabular-nums"
+                  :class="c.missing ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'"
+                  :title="`${c.label} (${c.about})`"
+                ><font-awesome-icon :icon="c.icon" class="text-[9px]" />{{ c.n }}</span>
+              </div>
+            </td>
             <td class="px-4 py-2.5 text-right tabular-nums" :class="room.gclFocus ? 'font-bold text-violet-700' : 'text-slate-700'">
               <span class="inline-flex items-center justify-end gap-1.5">
                 <font-awesome-icon
@@ -132,6 +142,7 @@ import Panel from './Panel.vue';
 import { fmtCompact, fmtSigned, fmtDuration } from '../lib/format.js';
 import { progressEta, storedEnergy, isStarved, towersLow } from '../lib/derive.js';
 import { usePref } from '../lib/prefs.js';
+import { roleChips } from '../lib/roles.js';
 
 const props = defineProps({
   rooms: { type: Array, default: () => [] },

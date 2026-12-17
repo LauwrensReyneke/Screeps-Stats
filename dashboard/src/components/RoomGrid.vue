@@ -15,6 +15,12 @@
       </button>
     </header>
 
+    <!-- The key to the creep icons: only the roles present. -->
+    <p v-if="roleKey.length" class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500">
+      <span v-for="r in roleKey" :key="r.key" class="inline-flex items-center gap-1"><font-awesome-icon :icon="r.icon" class="text-[10px] text-slate-400" />{{ r.label }}</span>
+      <span class="inline-flex items-center gap-1"><span class="rounded bg-rose-100 px-1 text-[10px] font-bold text-rose-700">0</span>a role the room needs is missing</span>
+    </p>
+
     <p v-if="!tiles.length" class="py-8 text-center text-sm text-slate-400">No owned rooms.</p>
 
     <ul v-else class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
@@ -56,6 +62,17 @@
             <span class="tabular-nums">{{ t.ctl.display }}</span>
           </span>
 
+          <!-- Its creeps: how many, and of what role (hover an icon for its name). -->
+          <span class="mt-1.5 flex flex-wrap items-center gap-1" :aria-label="`${t.room.creeps} creeps: ${t.roles.map((c) => c.label).join(', ')}`">
+            <span class="mr-0.5 text-[11px] font-bold tabular-nums text-slate-600">{{ t.room.creeps }} <span class="font-semibold text-slate-400">creeps</span></span>
+            <span
+              v-for="c in t.roles" :key="c.key"
+              class="inline-flex items-center gap-0.5 rounded px-1 py-px text-[10px] font-bold tabular-nums"
+              :class="c.missing ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'"
+              :title="`${c.label} (${c.about})`"
+            ><font-awesome-icon :icon="c.icon" class="text-[9px]" />{{ c.n }}</span>
+          </span>
+
           <span v-if="flags[t.room.name]" class="mt-1 flex items-center gap-1 truncate text-[11px] font-bold" :class="flags[t.room.name].bad ? 'text-rose-600' : 'text-emerald-600'" :title="flags[t.room.name].text">
             <font-awesome-icon :icon="faWaveSquare" class="text-[9px]" />{{ flags[t.room.name].short }}
           </span>
@@ -75,6 +92,7 @@ import Meter from './Meter.vue';
 import { fmtCompact, fmtSigned } from '../lib/format.js';
 import { storedEnergy } from '../lib/derive.js';
 import { roomHealth, LEVEL_RANK } from '../lib/health.js';
+import { roleChips, roleInfo } from '../lib/roles.js';
 
 const props = defineProps({
   rooms: { type: Array, default: () => [] },
@@ -138,6 +156,7 @@ const tiles = computed(() => owned.value
       stored: storedEnergy(room),
       delta: storedDelta(room.name),
       spark: spark(room.name),
+      roles: roleChips(room),
       ctl: controller(room),
       rebuilding: ['staging', 'deconstructing', 'rebuilding'].includes(stage),
     };
@@ -145,6 +164,12 @@ const tiles = computed(() => owned.value
   .sort((a, b) => LEVEL_RANK[b.level] - LEVEL_RANK[a.level]
     || b.reasons.length - a.reasons.length
     || a.room.name.localeCompare(b.room.name)));
+
+const roleKey = computed(() => {
+  const keys = [];
+  for (const t of tiles.value) for (const c of t.roles) if (!keys.includes(c.key)) keys.push(c.key);
+  return keys.map((k) => ({ key: k, icon: roleInfo(k).icon, label: roleInfo(k).label }));
+});
 
 const tally = computed(() => tiles.value.reduce((c, t) => { c[t.level] = (c[t.level] || 0) + 1; return c; }, { good: 0 }));
 </script>

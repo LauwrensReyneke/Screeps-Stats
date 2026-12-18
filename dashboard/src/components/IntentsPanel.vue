@@ -10,19 +10,19 @@
       where to look for savings.
     </template>
 
-    <p v-if="!rows.length" class="py-6 text-center text-sm text-slate-400">No role accounting in this frame yet.</p>
+    <p v-if="!rows.length" class="py-6 text-center text-[13px] text-slate-400">No role accounting in this frame yet.</p>
     <template v-else>
       <div class="space-y-2">
         <div v-for="r in rows" :key="r.role" class="grid grid-cols-[8.5rem_1fr_4.5rem] items-center gap-3">
           <div class="flex min-w-0 items-center gap-1.5">
             <font-awesome-icon :icon="r.icon" class="w-3.5 text-xs text-slate-400" />
-            <span class="truncate text-sm font-bold text-slate-900">{{ r.label }}</span>
+            <span class="truncate text-[13px] font-medium text-slate-900">{{ r.label }}</span>
             <span class="text-[11px] tabular-nums text-slate-400">{{ r.runs.toFixed(0) }}</span>
           </div>
-          <div class="flex h-3.5 gap-px overflow-hidden rounded bg-slate-100" :style="{ width: `${Math.max(2, (r.cpu / max) * 100)}%` }">
+          <div class="flex h-2.5 gap-px overflow-hidden rounded-full bg-slate-100" :style="{ width: `${Math.max(2, (r.cpu / max) * 100)}%` }">
             <div v-for="p in r.parts" :key="p.key" :class="p.cls" :style="{ width: `${p.share * 100}%` }" :title="`${p.label}: ${p.value.toFixed(2)} CPU a tick (${Math.round(p.share * 100)}%)`"></div>
           </div>
-          <div class="text-right text-sm font-bold tabular-nums text-slate-900" :title="`logic ${(r.logicPerRun * 1000).toFixed(0)} mCPU a run`">{{ r.cpu.toFixed(2) }}</div>
+          <div class="text-right text-[13px] font-medium tabular-nums text-slate-900" :title="`logic ${(r.logicPerRun * 1000).toFixed(0)} mCPU a run`">{{ r.cpu.toFixed(2) }}</div>
         </div>
       </div>
       <ul class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
@@ -44,10 +44,11 @@ import { roleInfo } from '../lib/roles.js';
 const props = defineProps({ profile: { type: Object, default: null } });
 
 const INTENT_CPU = 0.2;
+// What code can cut (logic) is the accent; what it cannot is grey.
 const PARTS = [
   { key: 'intents', label: 'Intents (0.2 each)', cls: 'bg-slate-400' },
-  { key: 'shared', label: 'Shared room work', cls: 'bg-sky-500' },
-  { key: 'logic', label: 'Logic (the code)', cls: 'bg-amber-500' },
+  { key: 'shared', label: 'Shared room work', cls: 'bg-slate-300' },
+  { key: 'logic', label: 'Logic (the code)', cls: 'bg-indigo-500' },
 ];
 
 const rows = computed(() => (props.profile?.accounting || []).filter((a) => a.cpu > 0.01).map((a) => {

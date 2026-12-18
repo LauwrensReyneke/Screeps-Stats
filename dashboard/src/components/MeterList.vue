@@ -10,12 +10,12 @@
       @click="r.onClick && r.onClick()"
     >
       <div class="min-w-0">
-        <div class="truncate text-sm font-bold text-slate-800">{{ r.label }}</div>
+        <div class="truncate text-[13px] font-medium text-slate-800" :class="/^[WE]\d+[NS]\d+$/.test(r.label) ? 'font-mono text-[12.5px]' : ''">{{ r.label }}</div>
         <div v-if="r.sub" class="truncate text-[11px] text-slate-500">{{ r.sub }}</div>
       </div>
-      <Meter :value="r.value" :max="r.max" :status="r.status" :markers="r.markers || []" :label="r.label" :title="r.title" />
+      <Meter :value="r.value" :max="r.max" :status="r.status" :markers="r.markers || []" :label="r.label" :title="r.title" thin />
       <div class="flex min-w-[5.5rem] items-center justify-end gap-1.5 text-right">
-        <span class="text-sm font-bold tabular-nums text-slate-900">{{ r.display }}</span>
+        <span class="text-[13px] font-medium tabular-nums text-slate-900">{{ r.display }}</span>
         <font-awesome-icon v-if="STATE[r.status]" :icon="STATE[r.status].icon" class="text-[11px]" :class="STATE[r.status].fg" :title="STATE[r.status].word" />
       </div>
     </li>

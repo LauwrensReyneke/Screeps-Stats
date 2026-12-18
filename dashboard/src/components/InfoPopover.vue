@@ -18,7 +18,7 @@
     >
       <PopoverPanel
         :class="alignRight ? '-right-3' : '-left-3'"
-        class="absolute top-6 z-30 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-3 text-xs font-medium normal-case leading-relaxed tracking-normal text-slate-600 shadow-lg"
+        class="absolute top-6 z-30 w-72 max-w-[calc(100vw-2rem)] overlay rounded-lg p-3 text-[12px] font-normal normal-case leading-relaxed tracking-normal text-slate-600"
       >
         <slot />
       </PopoverPanel>

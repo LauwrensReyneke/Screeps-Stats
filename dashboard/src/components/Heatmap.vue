@@ -1,7 +1,8 @@
 <template>
   <!-- A grid of rows × columns, each cell coloured by its value:
-       sequential  one hue, light (low) to strong (high);
-       diverging   rose below zero, emerald above, neutral at zero;
+       sequential  the accent, light (low) to strong (high), for every metric;
+       diverging   red below zero, blue above, neutral at zero (red and green
+                   are one colour to a colour-blind reader);
        status      good / warning / critical, with the value printed.
        Every cell carries its value as text (title, and printed when there is
        room), so the colour is never the only way to read it. -->
@@ -9,27 +10,27 @@
     <!-- The same numbers as a plainer chart: lines over time, bars of a
          breakdown, or a list of what is wrong. Remembered per chart. -->
     <div v-if="alt" class="mb-2 flex items-center justify-end gap-2">
-      <span class="text-[11px] font-semibold text-slate-400">Show as</span>
+      <span class="text-[12px] text-slate-500">Show as</span>
       <TabSwitch v-model="mode" :tabs="[{ key: 'heatmap', label: 'Heatmap' }, { key: alt, label: ALT_LABEL[alt] }]" />
     </div>
 
     <!-- ── Lines: one small line per row, its value now and its change ──── -->
-    <ul v-if="mode === 'lines'" class="flex flex-col divide-y divide-slate-100" :aria-label="`${label} as lines`">
-      <li class="grid items-end gap-3 pb-1 text-[10px] font-bold uppercase tracking-wide text-slate-400" :style="{ gridTemplateColumns: linesGrid }">
+    <ul v-if="mode === 'lines'" class="flex flex-col divide-y divide-slate-200" :aria-label="`${label} as lines`">
+      <li class="grid items-end gap-3 pb-1 text-[12px] text-slate-500" :style="{ gridTemplateColumns: linesGrid }">
         <span></span><span>{{ cols[0]?.title || cols[0]?.label }} → {{ cols.at(-1)?.title || cols.at(-1)?.label }}</span>
         <span class="text-right">Now</span><span class="text-right">{{ scale === 'diverging' ? 'Net' : 'Change' }}</span>
       </li>
       <li v-for="(r, i) in rows" :key="r.key" class="grid items-center gap-3 py-1" :style="{ gridTemplateColumns: linesGrid }">
-        <button v-if="rowClick" type="button" class="min-w-0 truncate text-left text-xs font-bold text-slate-800 hover:text-indigo-600 hover:underline" @click="$emit('row', r.key)">
+        <button v-if="rowClick" type="button" class="min-w-0 truncate text-left text-xs font-medium text-slate-800 hover:text-slate-900" :class="isRoom(r.label) ? 'font-mono text-[11.5px]' : ''" @click="$emit('row', r.key)">
           {{ r.label }}<span v-if="r.sub" class="ml-1 text-[10px] font-semibold text-slate-400">{{ r.sub }}</span>
         </button>
-        <span v-else class="min-w-0 truncate text-xs font-bold text-slate-800">{{ r.label }}<span v-if="r.sub" class="ml-1 text-[10px] font-semibold text-slate-400">{{ r.sub }}</span></span>
+        <span v-else class="min-w-0 truncate text-xs font-medium text-slate-800" :class="isRoom(r.label) ? 'font-mono text-[11.5px]' : ''">{{ r.label }}<span v-if="r.sub" class="ml-1 text-[10px] font-semibold text-slate-400">{{ r.sub }}</span></span>
         <svg viewBox="0 0 100 28" preserveAspectRatio="none" class="h-8 w-full overflow-visible" role="img" :aria-label="`${r.label}: ${lineSummary(i)}`">
           <line v-if="lineZero !== null" x1="0" x2="100" :y1="lineZero" :y2="lineZero" class="stroke-slate-300" stroke-width="1" vector-effect="non-scaling-stroke" stroke-dasharray="2 2" />
-          <polyline v-if="linePoints(i)" :points="linePoints(i)" fill="none" stroke-width="1.75" vector-effect="non-scaling-stroke" stroke-linejoin="round" :style="{ stroke: `rgb(var(--c-${hue}-500))` }" />
+          <polyline v-if="linePoints(i)" :points="linePoints(i)" fill="none" stroke-width="1.75" vector-effect="non-scaling-stroke" stroke-linejoin="round" :style="{ stroke: `rgb(var(--c-${seqHue(hue)}-500))` }" />
         </svg>
-        <span class="text-right text-xs font-bold tabular-nums text-slate-900">{{ lineNow(i) }}</span>
-        <span class="text-right text-xs font-bold tabular-nums" :class="changeClass(i)">{{ lineChange(i) }}</span>
+        <span class="text-right text-xs font-medium tabular-nums text-slate-900">{{ lineNow(i) }}</span>
+        <span class="text-right text-xs font-medium tabular-nums" :class="changeClass(i)">{{ lineChange(i) }}</span>
       </li>
     </ul>
 
@@ -37,14 +38,14 @@
     <div v-else-if="mode === 'bars'" :aria-label="`${label} as bars`">
       <ul class="flex flex-col gap-1.5">
         <li v-for="(r, i) in rows" :key="r.key" class="grid items-center gap-3" :style="{ gridTemplateColumns: `${labelWidth} 1fr 4.5rem` }">
-          <button v-if="rowClick" type="button" class="min-w-0 truncate text-left text-xs font-bold text-slate-800 hover:text-indigo-600 hover:underline" @click="$emit('row', r.key)">
+          <button v-if="rowClick" type="button" class="min-w-0 truncate text-left text-xs font-medium text-slate-800 hover:text-slate-900" :class="isRoom(r.label) ? 'font-mono text-[11.5px]' : ''" @click="$emit('row', r.key)">
             {{ r.label }}<span v-if="r.sub" class="ml-1 text-[10px] font-semibold text-slate-400">{{ r.sub }}</span>
           </button>
-          <span v-else class="min-w-0 truncate text-xs font-bold text-slate-800">{{ r.label }}</span>
+          <span v-else class="min-w-0 truncate text-xs font-medium text-slate-800" :class="isRoom(r.label) ? 'font-mono text-[11.5px]' : ''">{{ r.label }}</span>
           <span class="flex h-4 w-full gap-[2px] overflow-hidden rounded" :title="barTitle(i)">
             <span v-for="seg in barSegs(i)" :key="seg.key" class="h-full first:rounded-l last:rounded-r" :style="{ width: `${(seg.v / barMax) * 100}%`, background: seg.color }"></span>
           </span>
-          <span class="text-right text-xs font-bold tabular-nums text-slate-900">{{ format(barTotal(i)) }}</span>
+          <span class="text-right text-xs font-medium tabular-nums text-slate-900">{{ format(barTotal(i)) }}</span>
         </li>
       </ul>
       <ul class="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
@@ -54,17 +55,17 @@
 
     <!-- ── List: what is not OK, room by room, in words ─────────────────── -->
     <div v-else-if="mode === 'list'" :aria-label="`${label} as a list`">
-      <ul class="flex flex-col divide-y divide-slate-100">
+      <ul class="flex flex-col divide-y divide-slate-200">
         <li v-for="x in listRows.flagged" :key="x.row.key" class="flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5">
-          <button type="button" class="w-24 shrink-0 truncate text-left text-sm font-bold text-slate-900 hover:text-indigo-600 hover:underline" @click="$emit('row', x.row.key)">{{ x.row.label }}</button>
-          <span v-for="c in x.cells" :key="c.col" class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold" :class="c.status === 'critical' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'" :title="c.note || ''">
+          <button type="button" class="w-24 shrink-0 truncate text-left font-mono text-[12.5px] font-medium text-slate-900 hover:text-slate-600" @click="$emit('row', x.row.key)">{{ x.row.label }}</button>
+          <span v-for="c in x.cells" :key="c.col" class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium" :class="c.status === 'critical' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'" :title="c.note || ''">
             {{ c.col }} {{ c.text }}<span v-if="c.note" class="font-semibold opacity-75">· {{ c.note }}</span>
           </span>
         </li>
-        <li v-if="!listRows.flagged.length" class="py-2 text-sm text-slate-500">Nothing out of line.</li>
+        <li v-if="!listRows.flagged.length" class="py-2 text-[13px] text-slate-500">Nothing out of line.</li>
       </ul>
       <p v-if="listRows.fine.length" class="mt-2 text-xs text-slate-500">
-        <b class="text-emerald-600">All fine:</b> {{ listRows.fine.map((r) => r.label).join(', ') }}
+        <span class="font-medium text-slate-700">All fine:</span> {{ listRows.fine.map((r) => r.label).join(', ') }}
       </p>
     </div>
 
@@ -74,7 +75,7 @@
       <div role="columnheader"></div>
       <div
         v-for="(c, j) in cols" :key="`h${c.key}`" role="columnheader"
-        class="whitespace-nowrap pb-1 text-[10px] font-bold uppercase tracking-wide text-slate-400"
+        class="whitespace-nowrap pb-1 text-[12px] text-slate-500"
         :class="[headAlign, headEvery > 1 ? 'overflow-visible' : 'truncate']"
         :title="c.title || c.label"
       >{{ showHead(j) ? c.label : '' }}</div>
@@ -83,14 +84,14 @@
         <div role="rowheader" class="flex min-w-0 items-center pr-2" :style="{ height: cellHeight }">
           <button
             v-if="r.clickable !== false && rowClick" type="button"
-            class="min-w-0 truncate text-left text-xs font-bold text-slate-800 hover:text-indigo-600 hover:underline"
+            class="min-w-0 truncate text-left text-xs font-medium text-slate-800 hover:text-slate-900" :class="isRoom(r.label) ? 'font-mono text-[11.5px]' : ''"
             @click="$emit('row', r.key)"
           >{{ r.label }}<span v-if="r.sub" class="ml-1 text-[10px] font-semibold text-slate-400">{{ r.sub }}</span></button>
-          <span v-else class="min-w-0 truncate text-xs font-bold text-slate-800">{{ r.label }}<span v-if="r.sub" class="ml-1 text-[10px] font-semibold text-slate-400">{{ r.sub }}</span></span>
+          <span v-else class="min-w-0 truncate text-xs font-medium text-slate-800" :class="isRoom(r.label) ? 'font-mono text-[11.5px]' : ''">{{ r.label }}<span v-if="r.sub" class="ml-1 text-[10px] font-semibold text-slate-400">{{ r.sub }}</span></span>
         </div>
         <div
           v-for="(c, j) in cols" :key="`${r.key}-${c.key}`" role="cell"
-          class="flex min-w-0 items-center justify-center overflow-hidden rounded-[3px] text-[11px] font-bold tabular-nums transition-[outline] duration-75"
+          class="flex min-w-0 items-center justify-center overflow-hidden rounded-[3px] text-[11px] font-medium tabular-nums transition-[outline] duration-75"
           :class="[hover && hover.i === i && hover.j === j ? 'outline outline-2 outline-slate-500' : '', cellText(cell(i, j))]"
           :style="{ height: cellHeight, background: color(cell(i, j)) }"
           :title="`${r.label} · ${c.title || c.label}: ${describe(cell(i, j))}`"
@@ -102,10 +103,10 @@
     <!-- hover card -->
     <div
       v-if="hover"
-      class="pointer-events-none absolute z-20 w-max max-w-[16rem] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs shadow-lg"
+      class="overlay pointer-events-none absolute z-20 w-max max-w-[16rem] rounded-lg px-2.5 py-1.5 text-xs"
       :style="{ left: `${hover.x}px`, top: `${hover.y}px` }"
     >
-      <p class="font-bold text-slate-900">{{ rows[hover.i].label }} · {{ cols[hover.j].title || cols[hover.j].label }}</p>
+      <p class="font-medium text-slate-900">{{ rows[hover.i].label }} · {{ cols[hover.j].title || cols[hover.j].label }}</p>
       <p class="text-slate-600">{{ describe(cell(hover.i, hover.j)) }}</p>
     </div>
 
@@ -132,7 +133,7 @@
 import { computed, ref } from 'vue';
 import TabSwitch from './TabSwitch.vue';
 import { usePref } from '../lib/prefs.js';
-import { SERIES_COLORS } from '../lib/apex.js';
+import { seriesColors } from '../lib/apex.js';
 
 const props = defineProps({
   label: { type: String, default: 'heatmap' },
@@ -168,17 +169,21 @@ const props = defineProps({
   upGood: { type: Boolean, default: null },
   // Where the chosen view is remembered; the label by default.
   prefKey: { type: String, default: '' },
+  // The view shown until someone picks one: a status grid that is mostly OK
+  // reads better as the list of what is not.
+  initialMode: { type: String, default: 'heatmap' },
 });
 
 const ALT_LABEL = { lines: 'Lines', bars: 'Bars', list: 'List' };
-const mode = usePref(`chartAs.${props.prefKey || props.label}`, 'heatmap');
+const mode = usePref(`chartAs.${props.prefKey || props.label}`, props.initialMode);
 defineEmits(['row']);
 
 const NONE = 'rgb(var(--c-slate-100))';
 const STATUS_BG = {
-  // OK recedes so Watch and Act stand out.
-  good: 'rgb(var(--c-emerald-500) / 0.22)',
-  warning: 'rgb(var(--c-amber-500) / 0.8)',
+  // OK recedes to a neutral tint so Watch and Act stand out; Watch is a tint
+  // with dark ink, Act a solid fill.
+  good: 'rgb(var(--c-slate-500) / 0.08)',
+  warning: 'rgb(var(--c-amber-500) / 0.3)',
   critical: 'rgb(var(--c-rose-500) / 0.9)',
   neutral: 'rgb(var(--c-indigo-500) / 0.3)',
 };
@@ -199,10 +204,15 @@ const range = computed(() => {
 
 // Alpha steps of one hue over the surface: light to strong, in both themes.
 const ALPHA_MIN = 0.08;
+// Magnitude is the accent whatever the metric; only diverging brings a second
+// hue (red, for below zero).
+const seqHue = (family) => (family === 'rose' ? 'rose' : 'indigo');
 function seq(t, family) {
   const a = ALPHA_MIN + Math.max(0, Math.min(1, t)) * (1 - ALPHA_MIN);
-  return `rgb(var(--c-${family}-500) / ${a.toFixed(3)})`;
+  return `rgb(var(--c-${seqHue(family)}-500) / ${a.toFixed(3)})`;
 }
+// Room names are IDs: set in mono like every other ID.
+const isRoom = (label) => /^[WE]\d+[NS]\d+$/.test(String(label || ''));
 function color(c) {
   if (c && c.bg) return c.bg;
   if (!c || (c.v === null && !c.status)) return NONE;
@@ -214,14 +224,14 @@ function color(c) {
   if (props.scale === 'diverging') {
     if (Math.abs(c.v) < 1e-9) return NONE;
     const m = Math.max(Math.abs(lo), Math.abs(hi)) || 1;
-    return seq(Math.abs(c.v) / m, c.v < 0 ? 'rose' : 'emerald');
+    return seq(Math.abs(c.v) / m, c.v < 0 ? 'rose' : 'indigo');
   }
   return seq((c.v - lo) / ((hi - lo) || 1), props.hue);
 }
 // Ink that stays readable on the cell: light text on strong fills.
 function cellText(c) {
   if (c && c.ink) return c.ink;
-  if (props.scale === 'status') return c?.status === 'critical' || c?.status === 'warning' ? 'text-snow' : 'text-slate-800';
+  if (props.scale === 'status') return c?.status === 'critical' ? 'text-snow' : c?.status === 'warning' ? 'text-amber-800' : 'text-slate-700';
   if (c && Number.isFinite(c.t)) return c.t > 0.55 ? 'text-snow' : c.t > 0 ? 'text-slate-800' : 'text-slate-400';
   if (!c || !Number.isFinite(c.v)) return 'text-slate-400';
   const [lo, hi] = range.value;
@@ -241,7 +251,7 @@ function describe(c) {
 const legendLow = computed(() => props.format(range.value[0]));
 const legendHigh = computed(() => props.format(range.value[1]));
 const legendGradient = computed(() => (props.scale === 'diverging'
-  ? `linear-gradient(90deg, ${seq(1, 'rose')}, ${NONE}, ${seq(1, 'emerald')})`
+  ? `linear-gradient(90deg, ${seq(1, 'rose')}, ${NONE}, ${seq(1, 'indigo')})`
   : `linear-gradient(90deg, ${seq(0, props.hue)}, ${seq(1, props.hue)})`));
 
 const hover = ref(null);
@@ -305,8 +315,8 @@ const barColIdx = computed(() => props.cols.map((c, j) => ({ c, j })).filter(({ 
 const barGroups = computed(() => {
   const cols = barColIdx.value;
   const keep = cols.length > MAX_GROUPS ? cols.slice(0, MAX_GROUPS - 1) : cols;
-  const groups = keep.map(({ c, j }, k) => ({ key: c.key, label: c.title || c.label, js: [j], color: SERIES_COLORS[k % SERIES_COLORS.length] }));
-  if (cols.length > MAX_GROUPS) groups.push({ key: '_other', label: `Other (${cols.slice(MAX_GROUPS - 1).map(({ c }) => c.label).join(', ')})`, js: cols.slice(MAX_GROUPS - 1).map(({ j }) => j), color: SERIES_COLORS.at(-1) });
+  const groups = keep.map(({ c, j }, k) => ({ key: c.key, label: c.title || c.label, js: [j], color: seriesColors()[k % seriesColors().length] }));
+  if (cols.length > MAX_GROUPS) groups.push({ key: '_other', label: `Other (${cols.slice(MAX_GROUPS - 1).map(({ c }) => c.label).join(', ')})`, js: cols.slice(MAX_GROUPS - 1).map(({ j }) => j), color: seriesColors().at(-1) });
   return groups;
 });
 function barSegs(i) {

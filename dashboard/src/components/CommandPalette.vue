@@ -4,39 +4,47 @@
   <TransitionRoot :show="open" as="template">
     <Dialog as="div" class="relative z-50" :initialFocus="input" @close="$emit('close')">
       <TransitionChild as="template" enter="duration-150 ease-out" enter-from="opacity-0" enter-to="opacity-100" leave="duration-100" leave-from="opacity-100" leave-to="opacity-0">
-        <div class="fixed inset-0 bg-ink/40 backdrop-blur-[2px]" />
+        <div class="fixed inset-0 bg-ink/30" />
       </TransitionChild>
-      <div class="fixed inset-0 flex items-start justify-center px-4 pt-[12vh]">
-        <TransitionChild as="template" enter="duration-150 ease-out" enter-from="opacity-0 scale-95" enter-to="opacity-100 scale-100" leave="duration-100" leave-from="opacity-100" leave-to="opacity-0">
-          <DialogPanel class="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-            <DialogTitle class="sr-only">Go to</DialogTitle>
-            <div class="flex items-center gap-2.5 border-b border-slate-100 px-4">
-              <font-awesome-icon :icon="faMagnifyingGlass" class="text-sm text-slate-400" />
+      <div class="fixed inset-0 flex items-start justify-center px-4 pt-[14vh]">
+        <TransitionChild as="template" enter="duration-150 ease-out" enter-from="opacity-0 scale-[0.98]" enter-to="opacity-100 scale-100" leave="duration-100" leave-from="opacity-100" leave-to="opacity-0">
+          <DialogPanel class="overlay w-full max-w-[600px] overflow-hidden rounded-xl !shadow-2xl">
+            <DialogTitle class="sr-only">Search or jump to</DialogTitle>
+            <div class="flex items-center gap-3 border-b border-slate-200 px-4">
+              <font-awesome-icon :icon="faMagnifyingGlass" class="text-[13px] text-slate-400" />
               <input
-                ref="input" v-model="q" type="text" placeholder="A room, a view, a section, a setting…"
-                class="h-12 flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
-                role="combobox" aria-controls="palette-list" :aria-activedescendant="results[active] ? `pal-${active}` : undefined"
+                ref="input" v-model="q" type="text" placeholder="Search rooms, views, sections, settings…"
+                class="h-12 flex-1 bg-transparent text-[14px] text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                role="combobox" aria-expanded="true" aria-controls="palette-list" :aria-activedescendant="results[active] ? `pal-${active}` : undefined"
                 @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)" @keydown.enter.prevent="choose(results[active])"
               />
               <kbd class="kbd">esc</kbd>
             </div>
-            <ul id="palette-list" role="listbox" class="max-h-[50vh] overflow-y-auto py-1.5">
-              <li v-if="!results.length" class="px-4 py-6 text-center text-sm text-slate-400">Nothing matches "{{ q }}".</li>
+
+            <ul id="palette-list" role="listbox" class="max-h-[52vh] overflow-y-auto p-1.5">
+              <li v-if="!q && results.length" class="px-2.5 pb-1 pt-1.5 text-[11px] text-slate-400" role="presentation">Suggested</li>
+              <li v-if="!results.length" class="px-4 py-8 text-center text-[13px] text-slate-500" role="presentation">Nothing matches “{{ q }}”.</li>
               <li
                 v-for="(r, i) in results" :id="`pal-${i}`" :key="r.id" role="option" :aria-selected="i === active"
-                class="mx-1.5 flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2"
-                :class="i === active ? 'bg-indigo-50' : ''"
+                class="flex h-10 cursor-pointer items-center gap-3 rounded-md px-2.5"
+                :class="i === active ? 'bg-slate-100' : ''"
                 @mousemove="active = i" @click="choose(r)"
               >
-                <font-awesome-icon :icon="r.icon" class="w-4 text-xs text-slate-400" />
-                <span class="min-w-0 flex-1">
-                  <span class="block truncate text-sm font-bold text-slate-900">{{ r.label }}</span>
-                  <span v-if="r.sub" class="block truncate text-[11px] text-slate-500">{{ r.sub }}</span>
+                <font-awesome-icon :icon="r.icon" class="w-3.5 text-[11px] text-slate-400" />
+                <span class="min-w-0 flex-1 truncate text-[13px]">
+                  <span class="text-slate-900" :class="r.kind === 'room' || r.kind === 'plan' ? 'font-mono text-[12.5px] ' : ''">{{ r.label }}</span>
+                  <span v-if="r.sub" class="ml-2 text-slate-500">{{ r.sub }}</span>
                 </span>
-                <span v-if="r.status && DOT[r.status]" class="size-2 rounded-full" :class="DOT[r.status]"></span>
-                <span class="text-[10px] font-bold uppercase tracking-wide text-slate-400">{{ r.kind }}</span>
+                <StatusPill v-if="r.status === 'critical' || r.status === 'warning'" :level="r.status" quiet />
+                <span class="w-16 shrink-0 text-right text-[11px] text-slate-400">{{ KIND[r.kind] || r.kind }}</span>
               </li>
             </ul>
+
+            <footer class="flex items-center gap-4 border-t border-slate-200 px-4 py-2 text-[11px] text-slate-500">
+              <span class="inline-flex items-center gap-1"><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> move</span>
+              <span class="inline-flex items-center gap-1"><kbd class="kbd">↵</kbd> open</span>
+              <span class="ml-auto inline-flex items-center gap-1"><kbd class="kbd">1</kbd>–<kbd class="kbd">8</kbd> views · <kbd class="kbd">R</kbd> refresh</span>
+            </footer>
           </DialogPanel>
         </TransitionChild>
       </div>
@@ -48,6 +56,7 @@
 import { computed, ref, watch } from 'vue';
 import { Dialog, DialogPanel, DialogTitle, TransitionRoot, TransitionChild } from '@headlessui/vue';
 import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons';
+import StatusPill from './StatusPill.vue';
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -56,7 +65,7 @@ const props = defineProps({
 });
 const emit = defineEmits(['close']);
 
-const DOT = { warning: 'bg-amber-500', critical: 'bg-rose-500' };
+const KIND = { view: 'View', section: 'Section', room: 'Room', plan: 'Layout', setting: 'Setting', action: 'Action', range: 'Range', suggestion: 'Suggestion' };
 const input = ref(null);
 const q = ref('');
 const active = ref(0);
@@ -85,7 +94,9 @@ watch(() => props.open, (o) => { if (o) { q.value = ''; active.value = 0; } });
 
 function move(d) {
   const n = results.value.length;
-  if (n) active.value = (active.value + d + n) % n;
+  if (!n) return;
+  active.value = (active.value + d + n) % n;
+  document.getElementById(`pal-${active.value}`)?.scrollIntoView({ block: 'nearest' });
 }
 function choose(r) {
   if (!r) return;

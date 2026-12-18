@@ -13,7 +13,7 @@
     <div class="-mx-1 overflow-x-auto px-1">
       <div class="min-w-[640px]">
         <Heatmap
-          label="Room health matrix" scale="status" show-values cell-height="30px" label-width="6.5rem" alt="list" pref-key="roomMatrix"
+          label="Room health matrix" scale="status" show-values cell-height="30px" label-width="6.5rem" alt="list" pref-key="roomMatrix.v2" initial-mode="list"
           :rows="rowsOut" :cols="cols" :values="values" @row="$emit('open', $event)"
         />
       </div>
@@ -44,7 +44,6 @@ const owned = computed(() => props.rooms.filter((r) => r.owned)
 
 const hasCap = computed(() => props.rooms.some((r) => r.owned && r.harvestCap));
 const cols = computed(() => [
-  { key: 'health', label: 'Health' },
   { key: 'spawn', label: 'Spawn', title: 'Spawn energy filled' },
   { key: 'bank', label: 'Bank', title: 'Storage + terminal energy' },
   { key: 'trend', label: 'Trend', title: 'Bank change over the range' },

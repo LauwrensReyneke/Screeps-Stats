@@ -1,8 +1,8 @@
 <template>
-  <div v-if="error" class="card px-5 py-4 text-sm">
-    <p class="font-bold text-rose-600">This view hit an error and stopped drawing.</p>
+  <div v-if="error" class="card px-5 py-4 text-[13px]">
+    <p class="font-medium text-rose-600">This view hit an error and stopped drawing.</p>
     <p class="mt-1 text-xs text-slate-500">{{ error }}</p>
-    <button type="button" class="mt-3 rounded-md bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-200" @click="error = null">Try again</button>
+    <button type="button" class="mt-3 rounded-md bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200" @click="error = null">Try again</button>
   </div>
   <slot v-else />
 </template>

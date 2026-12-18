@@ -1,16 +1,17 @@
 <template>
   <!-- Jump to a section of a long view. Stays under the header while the
        view scrolls, and marks the section in view. -->
-  <nav class="sticky z-30 -mx-4 bg-canvas/90 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6" style="top: var(--header-h, 97px)" aria-label="Sections">
-    <ul class="no-scrollbar flex gap-1.5 overflow-x-auto">
+  <nav class="sticky z-30 -mx-2 bg-canvas/90 px-2 backdrop-blur-md" style="top: var(--header-h, 97px)" aria-label="Sections">
+    <ul class="no-scrollbar flex gap-1 overflow-x-auto py-2">
       <li v-for="s in sections" :key="s.id" class="shrink-0">
         <button
           type="button"
-          class="flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
-          :class="active === s.id ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'"
+          class="flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+          :class="active === s.id ? 'bg-slate-100 text-slate-900' : 'text-slate-500 hover:text-slate-900'"
+          :aria-current="active === s.id ? 'location' : undefined"
           @click="jump(s.id)"
         >
-          <span v-if="DOT[s.status]" class="size-1.5 rounded-full" :class="DOT[s.status]"></span>
+          <span v-if="DOT[s.status]" class="size-1.5 rounded-full" :class="DOT[s.status]" :aria-label="WORD[s.status]"></span>
           {{ s.label }}
         </button>
       </li>
@@ -27,6 +28,7 @@ const props = defineProps({
 });
 
 const DOT = { warning: 'bg-amber-500', critical: 'bg-rose-500' };
+const WORD = { warning: 'watch', critical: 'act' };
 const active = ref(null);
 
 function jump(id) {

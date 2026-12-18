@@ -12,24 +12,24 @@
       <b>Mine minerals</b> setting in Controls.
     </template>
 
-    <p v-if="!rows.length" class="py-6 text-center text-sm text-slate-400">The bot reports minerals from the ECO-45 deploy on.</p>
+    <p v-if="!rows.length" class="py-6 text-center text-[13px] text-slate-400">The bot reports minerals from the ECO-45 deploy on.</p>
     <div v-else class="-mx-1 overflow-x-auto px-1">
-      <table class="w-full min-w-[560px] text-sm">
-        <thead class="text-left text-[11px] uppercase tracking-wide text-slate-400">
+      <table class="w-full min-w-[560px] text-[13px]">
+        <thead class="text-left text-[12px] text-slate-500">
           <tr>
-            <th class="py-1.5 pr-3 font-bold">Room</th>
-            <th class="py-1.5 pr-3 font-bold">Mineral</th>
-            <th class="py-1.5 pr-3 text-right font-bold">Left</th>
-            <th class="py-1.5 pr-3 text-right font-bold">Held / keep</th>
-            <th class="py-1.5 pr-3 text-right font-bold">Sold</th>
-            <th class="py-1.5 font-bold">State</th>
+            <th class="py-1.5 pr-3 font-normal">Room</th>
+            <th class="py-1.5 pr-3 font-normal">Mineral</th>
+            <th class="py-1.5 pr-3 text-right font-normal">Left</th>
+            <th class="py-1.5 pr-3 text-right font-normal">Held / keep</th>
+            <th class="py-1.5 pr-3 text-right font-normal">Sold</th>
+            <th class="py-1.5 font-normal">State</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="r in rows" :key="r.name" class="cursor-pointer border-t border-slate-100 hover:bg-slate-50" @click="$emit('open', r.name)">
-            <td class="py-2 pr-3 font-bold text-slate-900">{{ r.name }}</td>
+          <tr v-for="r in rows" :key="r.name" class="cursor-pointer border-t border-slate-200 hover:bg-slate-50" @click="$emit('open', r.name)">
+            <td class="font-mono text-[12.5px] py-2 pr-3 font-medium text-slate-900">{{ r.name }}</td>
             <td class="py-2 pr-3">
-              <span class="inline-flex min-w-7 justify-center rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-extrabold text-slate-700">{{ r.type }}</span>
+              <span class="inline-flex min-w-7 justify-center rounded-md border border-slate-200 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">{{ r.type }}</span>
               <span class="ml-1.5 text-xs text-slate-500">{{ r.miners ? `${r.miners} extractor${r.miners === 1 ? '' : 's'}` : '' }}</span>
             </td>
             <td class="py-2 pr-3 text-right tabular-nums" :class="r.amount ? 'text-slate-900' : 'text-slate-400'">
@@ -42,7 +42,7 @@
               {{ r.soldPerTick ? perDay(r.soldPerTick) : '—' }}
             </td>
             <td class="py-2">
-              <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold" :class="CHIP[r.level]">
+              <span class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium" :class="CHIP[r.level]">
                 <font-awesome-icon :icon="ICON[r.level]" class="text-[9px]" />{{ r.state }}
               </span>
             </td>

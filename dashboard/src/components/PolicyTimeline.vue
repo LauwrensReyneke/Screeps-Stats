@@ -4,12 +4,12 @@
       Each room's energy policy across the range, one cell per point. <b>Deficit</b> is an emergency since
       2026-12-15 (ECO-30): no bank left and the spawn network under half full. Before then it meant storage and
       terminal under 20K, and rooms at break-even flipped in and out of it; each room now plans its upgrading from
-      its income to hold a 10K bank. Rooms are sorted by time in deficit.
+      its income to hold its bank target (the Bank per room setting). Rooms are sorted by time in deficit.
     </template>
     <div class="overflow-x-auto">
       <div class="min-w-[640px]">
         <div class="mb-1 flex items-center gap-3">
-          <span class="w-20 shrink-0 text-[11px] font-bold uppercase tracking-wide text-slate-400">In deficit</span>
+          <span class="w-20 shrink-0 text-[12px] text-slate-500">In deficit</span>
           <div class="flex h-6 flex-1 items-end gap-px">
             <div
               v-for="(c, i) in counts" :key="i" class="flex-1 rounded-t-sm bg-rose-300"
@@ -19,11 +19,11 @@
           <span class="w-14 shrink-0 text-right text-xs tabular-nums text-slate-500">now {{ counts.at(-1) ?? 0 }}</span>
         </div>
         <div v-for="r in rows" :key="r.name" class="flex items-center gap-3 py-0.5">
-          <span class="w-20 shrink-0 text-xs font-bold text-slate-700">{{ r.name }}</span>
+          <span class="font-mono text-[12.5px] w-20 shrink-0 font-medium text-slate-700">{{ r.name }}</span>
           <div class="flex h-3.5 flex-1 gap-px">
             <div v-for="(p, i) in r.cells" :key="i" class="flex-1 first:rounded-l-sm last:rounded-r-sm" :class="COLOR[p] || COLOR.none" :title="p || 'no data'"></div>
           </div>
-          <span class="w-14 shrink-0 text-right text-xs tabular-nums" :class="r.share > 0.5 ? 'font-bold text-rose-600' : 'text-slate-500'">
+          <span class="w-14 shrink-0 text-right text-xs tabular-nums" :class="r.share > 0.5 ? 'font-medium text-rose-600' : 'text-slate-500'">
             {{ Math.round(r.share * 100) }}%
           </span>
         </div>

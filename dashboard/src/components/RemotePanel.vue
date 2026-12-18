@@ -1,5 +1,18 @@
 <template>
-  <Panel v-if="rows.length" title="Remote mining" :icon="faRoute" :subtitle="subtitle">
+  <!-- No operation running: one status line (what is paused and why none can
+       start) instead of a table of paused rows. -->
+  <section v-if="rows.length && !activeCount" class="card px-5 py-3">
+    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <h2 class="text-[14px] font-medium text-slate-900">Remote mining</h2>
+      <p class="text-[13px] text-slate-500">{{ subtitle }}</p>
+    </div>
+    <ul class="mt-1 text-[12px] text-slate-500">
+      <li v-for="r in rows" :key="r.name">
+        <span class="font-mono text-slate-700">{{ r.name }}</span> → <span class="font-mono">{{ r.home }}</span>: paused<span v-if="r.pausedFor">, {{ r.pausedFor.toLocaleString('en') }} ticks left</span><span v-if="r.strikes"> · {{ r.strikes }} failed in a row</span><span v-if="r.epc !== null && r.epc !== undefined"> · last {{ r.epc }} net energy/CPU</span>
+      </li>
+    </ul>
+  </section>
+  <Panel v-else-if="rows.length" title="Remote mining" :icon="faRoute" :subtitle="subtitle">
     <template #info>
       Energy brought home from unowned neighbouring rooms, per operation. Each one is judged on
       <b>net energy per CPU</b> (delivered minus what its creeps cost to spawn, over the CPU its creeps used)
@@ -9,26 +22,26 @@
       since 2026-12-14); both rise by 1 while the bucket is full, when CPU under the limit would otherwise be thrown away.
     </template>
     <div class="overflow-x-auto">
-      <table class="w-full text-sm">
-        <thead class="text-left text-[11px] uppercase tracking-wide text-slate-400">
+      <table class="w-full text-[13px]">
+        <thead class="text-left text-[12px] text-slate-500">
           <tr>
-            <th class="py-1.5 pr-3 font-bold">Room</th>
-            <th class="py-1.5 pr-3 font-bold">State</th>
-            <th class="py-1.5 pr-3 text-right font-bold">Energy/tick</th>
-            <th class="py-1.5 pr-3 text-right font-bold">CPU/tick</th>
-            <th class="py-1.5 pr-3 text-right font-bold">Net energy/CPU</th>
-            <th class="py-1.5 text-right font-bold">Trip</th>
+            <th class="py-1.5 pr-3 font-normal">Room</th>
+            <th class="py-1.5 pr-3 font-normal">State</th>
+            <th class="py-1.5 pr-3 text-right font-normal">Energy/tick</th>
+            <th class="py-1.5 pr-3 text-right font-normal">CPU/tick</th>
+            <th class="py-1.5 pr-3 text-right font-normal">Net energy/CPU</th>
+            <th class="py-1.5 text-right font-normal">Trip</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="r in rows" :key="r.name" class="border-t border-slate-100">
-            <td class="py-2 pr-3">
-              <span class="font-bold text-slate-900">{{ r.name }}</span>
-              <span class="text-slate-400"> → {{ r.home }}</span>
-              <span v-if="r.reserved" class="ml-1.5 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">reserved</span>
+          <tr v-for="r in rows" :key="r.name" class="border-t border-slate-200">
+            <td class="whitespace-nowrap py-2 pr-3">
+              <span class="font-mono text-[12.5px] font-medium text-slate-900">{{ r.name }}</span>
+              <span class="font-mono text-[12px] text-slate-400"> → {{ r.home }}</span>
+              <span v-if="r.reserved" class="ml-1.5 rounded-md border border-slate-200 px-1.5 py-px text-[11px] text-slate-500">reserved</span>
             </td>
             <td class="py-2 pr-3">
-              <span class="rounded-full px-2 py-0.5 text-[11px] font-bold" :class="STATE[r.state]">{{ r.state }}</span>
+              <span class="rounded-md px-1.5 py-0.5 text-[11px] font-medium" :class="STATE[r.state]">{{ r.state }}</span>
               <span v-if="r.state === 'paused' && r.pausedFor" class="ml-1.5 text-xs text-slate-500">
                 {{ r.pausedFor.toLocaleString('en') }} ticks left<span v-if="r.strikes"> · {{ r.strikes }} failed in a row</span>
               </span>
@@ -38,7 +51,7 @@
             <td class="py-2 pr-3 text-right tabular-nums" :class="r.epc !== null && r.epc < MIN_EPC ? 'text-rose-600' : 'text-slate-900'">
               {{ r.epc === null ? '—' : r.epc }}
             </td>
-            <td class="py-2 text-right tabular-nums text-slate-500">{{ r.trip }} t</td>
+            <td class="whitespace-nowrap py-2 text-right tabular-nums text-slate-500">{{ r.trip }} t</td>
           </tr>
         </tbody>
       </table>
@@ -59,8 +72,8 @@ const gates = computed(() => props.cpu?.gates || {});
 
 const MIN_EPC = 30;
 const STATE = {
-  setup: 'bg-sky-100 text-sky-700',
-  running: 'bg-emerald-100 text-emerald-700',
+  setup: 'bg-sky-50 text-sky-700',
+  running: 'bg-emerald-50 text-emerald-700',
   paused: 'bg-slate-100 text-slate-500',
 };
 
@@ -79,6 +92,8 @@ const rows = computed(() => Object.entries(props.remote || {}).map(([name, o]) =
     strikes: o.strikes || 0,
   };
 }));
+
+const activeCount = computed(() => rows.value.filter((r) => r.state !== 'paused').length);
 
 const subtitle = computed(() => {
   const running = rows.value.filter((r) => r.state !== 'paused');

@@ -1,8 +1,8 @@
 <template>
   <div class="flex flex-col gap-5">
     <!-- Not everything is measured until the bot reports it. -->
-    <div v-if="!report.measured" class="rise flex items-start gap-2.5 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">
-      <font-awesome-icon :icon="faCircleInfo" class="mt-0.5" />
+    <div v-if="!report.measured" class="rise flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-[13px] text-slate-600">
+      <font-awesome-icon :icon="faCircleInfo" class="mt-0.5 text-slate-400" />
       <p>
         Showing what the ledger and CPU phases already measure. <b>Energy left in the sources, decay, early deaths, idle creeps
         and CPU lost at a full bucket</b> arrive once the bot's waste metrics (ECO-37) are deployed.
@@ -10,34 +10,37 @@
     </div>
 
     <!-- The verdict in a sentence. -->
-    <section class="rise card px-5 py-4">
-      <p class="text-lg font-extrabold leading-snug text-slate-900">
-        Losing <span class="text-rose-600">{{ fmt(report.energy.lost) }} energy</span> a tick<span v-if="report.energy.potential"> ({{ pctOf(report.energy.lost, report.energy.potential) }} of what {{ report.energy.capKnown ? 'the sources give' : 'comes in' }})</span>
-        and <span class="text-rose-600">{{ report.cpu.lost.toFixed(2) }} CPU</span>.
+    <section class="rise flex items-start gap-3">
+      <StatusPill v-if="status !== 'neutral'" :level="status" class="mt-[3px]" />
+      <div class="min-w-0">
+      <p class="text-[15px] font-medium leading-snug text-slate-900">
+        Losing {{ fmt(report.energy.lost) }} energy a tick<span v-if="report.energy.potential"> ({{ pctOf(report.energy.lost, report.energy.potential) }} of what {{ report.energy.capKnown ? 'the sources give' : 'comes in' }})</span>
+        and {{ report.cpu.lost.toFixed(2) }} CPU.
       </p>
-      <p class="mt-1 text-sm text-slate-500">
+      <p class="mt-1 text-[13px] text-slate-500">
         <template v-if="perDay">About <b class="text-slate-700">{{ fmtCompact(report.energy.lost * perDay) }} energy</b> a day.</template>
         <template v-if="topEnergy"> Biggest leak: <b class="text-slate-700">{{ topEnergy.label.toLowerCase() }}</b> ({{ fmt(topEnergy.perTick) }}/t)<span v-if="topEnergy.rooms?.length">, most in {{ topEnergy.rooms.join(', ') }}</span>.</template>
         Overhead on top: {{ fmt(report.energy.overhead) }} energy and {{ report.cpu.overhead.toFixed(1) }} CPU a tick.
       </p>
+      </div>
     </section>
 
-    <section class="rise grid grid-cols-2 gap-3 xl:grid-cols-4" style="animation-delay: 30ms">
+    <section class="rise grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 sm:grid-cols-2 xl:grid-cols-4" style="animation-delay: 30ms">
       <VitalTile v-for="t in tiles" :key="t.label" v-bind="t" />
     </section>
 
     <!-- Where the sources' energy goes: used, overhead, lost. -->
-    <section v-if="flow.length" class="rise card px-5 py-4" style="animation-delay: 60ms">
-      <header class="flex flex-wrap items-baseline gap-x-3">
-        <font-awesome-icon :icon="faBolt" class="text-sm text-indigo-500" />
-        <h2 class="text-[15px] font-bold text-slate-900">Where the energy goes</h2>
-        <span class="text-xs text-slate-500">{{ fmt(flowTotal) }} a tick{{ report.energy.capKnown ? ', if every source were harvested' : ' coming in' }}</span>
+    <section v-if="flow.length" class="rise card" style="animation-delay: 60ms">
+      <header class="flex flex-wrap items-baseline gap-x-3 border-b border-slate-200 px-5 py-3">
+        <h2 class="text-[14px] font-medium text-slate-900">Where the energy goes</h2>
+        <span class="text-[12px] text-slate-500">{{ fmt(flowTotal) }} a tick{{ report.energy.capKnown ? ', if every source were harvested' : ' coming in' }}</span>
       </header>
-      <div class="mt-3 flex h-7 w-full gap-0.5 overflow-hidden rounded-lg">
+      <div class="px-5 pb-4 pt-4">
+      <div class="flex h-6 w-full gap-[2px] overflow-hidden rounded-md">
         <div
           v-for="s in flow" :key="s.key"
-          class="flex items-center justify-center overflow-hidden text-[11px] font-bold text-snow"
-          :class="s.cls"
+          class="flex items-center justify-center overflow-hidden text-[11px] font-medium"
+          :class="[s.cls, /-(100|200|300)$/.test(s.cls) ? 'text-slate-800' : 'text-snow']"
           :style="{ width: `${(s.value / flowTotal) * 100}%` }"
           :title="`${s.label}: ${fmt(s.value)}/t (${pctOf(s.value, flowTotal)})`"
         ><span v-if="s.value / flowTotal > 0.07" class="truncate px-1">{{ s.label }}</span></div>
@@ -45,13 +48,14 @@
       <ul class="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs">
         <li v-for="s in flow" :key="s.key" class="flex items-center gap-1.5">
           <span class="size-2.5 rounded-sm" :class="s.cls"></span>
-          <span class="font-semibold text-slate-700">{{ s.label }}</span>
+          <span class="text-slate-700">{{ s.label }}</span>
           <span class="tabular-nums text-slate-500">{{ fmt(s.value) }} · {{ pctOf(s.value, flowTotal) }}</span>
         </li>
       </ul>
+      </div>
     </section>
 
-    <section class="rise grid items-start gap-5 xl:grid-cols-2" style="animation-delay: 90ms">
+    <section class="rise grid grid-cols-1 items-start gap-5 xl:grid-cols-2" style="animation-delay: 90ms">
       <LeakList
         title="Energy leaks" :icon="faBolt" unit="/t" :base="report.energy.potential || 0"
         :subtitle="report.energy.capKnown ? 'a tick, and as a share of what the sources give' : 'a tick, and as a share of what comes in'"
@@ -65,7 +69,7 @@
     </section>
 
     <!-- Over the range: are the leaks shrinking? One chart per unit. -->
-    <section v-if="series.energy.length || series.cpu.length" :key="`waste-${rangeKey}`" class="rise grid gap-5 xl:grid-cols-2" style="animation-delay: 120ms">
+    <section v-if="series.energy.length || series.cpu.length" :key="`waste-${rangeKey}`" class="rise grid grid-cols-1 gap-5 xl:grid-cols-2" style="animation-delay: 120ms">
       <Panel v-if="series.energy.length" title="Energy lost over time" subtitle="a tick, stacked by cause" :icon="faChartArea">
         <ApexChart type="area" height="240" :options="energyChart" :series="series.energy" />
       </Panel>
@@ -74,7 +78,7 @@
       </Panel>
     </section>
 
-    <section class="rise grid items-start gap-5 xl:grid-cols-[3fr_2fr]" style="animation-delay: 150ms">
+    <section class="rise grid grid-cols-1 items-start gap-5 xl:grid-cols-[3fr_2fr]" style="animation-delay: 150ms">
       <Panel title="By room" subtitle="energy a tick lost in each room, by cause; darker is more; select a room for its detail" :icon="faTableCells">
         <div class="-mx-1 overflow-x-auto px-1">
           <div class="min-w-[520px]">
@@ -92,19 +96,20 @@
       </Panel>
 
       <Panel title="Idle creeps" subtitle="runs a tick that neither moved nor acted, by role" :icon="faBed">
-        <p v-if="!report.idle.length" class="py-6 text-center text-sm text-slate-400">Measured once the bot's ECO-37 change is deployed.</p>
+        <p v-if="!report.idle.length" class="py-6 text-center text-[13px] text-slate-400">Measured once the bot's ECO-37 change is deployed.</p>
         <ul v-else class="flex flex-col gap-2.5">
-          <li v-for="r in report.idle" :key="r.role">
-            <div class="flex items-baseline gap-2 text-sm">
-              <span class="font-bold text-slate-900">{{ r.role }}</span>
+          <li v-for="r in idleShown" :key="r.role">
+            <div class="flex items-baseline gap-2 text-[13px]">
+              <span class="font-medium text-slate-900">{{ r.role }}</span>
               <span class="text-xs text-slate-400">{{ r.creeps.toFixed(1) }} on average</span>
-              <span class="ml-auto font-bold tabular-nums text-slate-900">{{ Math.round(r.share * 100) }}%</span>
+              <span class="ml-auto font-medium tabular-nums text-slate-900">{{ Math.round(r.share * 100) }}%</span>
               <span class="w-16 text-right text-xs tabular-nums text-slate-500">{{ r.cpu.toFixed(2) }} CPU</span>
             </div>
             <Meter class="mt-1" :value="r.share" :max="1" :status="r.share >= 0.4 ? 'critical' : r.share >= 0.2 ? 'warning' : 'good'" thin :label="`${r.role} idle`" />
           </li>
+          <li v-if="neverIdle.length" class="text-[12px] text-slate-500">Never idle: {{ neverIdle.join(', ') }}</li>
         </ul>
-        <p v-if="report.early && report.early.creeps" class="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">
+        <p v-if="report.early && report.early.creeps" class="mt-4 border-t border-slate-200 pt-3 text-xs text-slate-500">
           <b class="text-slate-700">{{ report.early.creeps }} creep{{ report.early.creeps === 1 ? '' : 's' }}</b> died early in the last
           {{ fmtInt(data.global.waste.ticks) }} ticks ({{ Object.entries(report.early.roles).map(([k, v]) => `${v} ${k}`).join(', ') }}).
         </p>
@@ -117,15 +122,16 @@
 import { computed } from 'vue';
 import ApexChart from 'vue3-apexcharts';
 import {
-  faBolt, faMicrochip, faCircleInfo, faChartArea, faChartLine, faTableCells, faBed, faFire, faGears,
+  faBolt, faMicrochip, faCircleInfo, faChartArea, faChartLine, faTableCells, faBed,
 } from '@fortawesome/free-solid-svg-icons';
 import VitalTile from './VitalTile.vue';
+import StatusPill from './StatusPill.vue';
 import LeakList from './LeakList.vue';
 import Panel from './Panel.vue';
 import Meter from './Meter.vue';
 import Heatmap from './Heatmap.vue';
 import { wasteReport, wasteSeries } from '../lib/waste.js';
-import { base, PALETTE } from '../lib/apex.js';
+import { base, seriesColors } from '../lib/apex.js';
 import { fmtCompact, fmtInt } from '../lib/format.js';
 
 const props = defineProps({
@@ -138,7 +144,23 @@ const props = defineProps({
 defineEmits(['open-room']);
 
 const report = computed(() => wasteReport(props.data, { avgCpu: props.avgCpu, history: props.history }));
-const series = computed(() => wasteSeries(props.history));
+// A cause that stayed at (or within 1% of the chart's peak of) zero across the
+// range is a flat line on the axis: left out of the chart (the leak list
+// still names it).
+const valOf = (p) => Math.abs(Number(Array.isArray(p) ? p[1] : p?.y ?? p) || 0);
+const nonZero = (list) => {
+  const all = list || [];
+  const peak = Math.max(0, ...all.flatMap((x) => x.data.map(valOf)));
+  const floor = Math.max(0.01, peak * 0.01);
+  return all.filter((x) => x.data.some((p) => valOf(p) > floor));
+};
+const series = computed(() => {
+  const s = wasteSeries(props.history);
+  return { ...s, energy: nonZero(s.energy), cpu: nonZero(s.cpu) };
+});
+// Idle roles worth a bar; the never-idle ones go in one line.
+const idleShown = computed(() => report.value.idle.filter((r) => r.share >= 0.005));
+const neverIdle = computed(() => report.value.idle.filter((r) => r.share < 0.005).map((r) => r.role));
 const perDay = computed(() => (props.tickMs ? 86_400_000 / props.tickMs : null));
 
 const fmt = (v) => (v === null || v === undefined ? '—' : Number(v).toFixed(Math.abs(v) >= 100 ? 0 : 1));
@@ -181,24 +203,24 @@ const tiles = computed(() => {
   const c = r.cpu;
   return [
     {
-      label: 'Energy lost', icon: faFire, gauge: true, value: fmt(e.lost), unit: '/t',
+      gauge: true, label: 'Energy lost', value: fmt(e.lost), unit: '/t',
       sub: e.potential ? `${pctOf(e.lost, e.potential)} of ${fmt(e.potential)}/t ${e.capKnown ? 'the sources give' : 'coming in'}` : '',
       status: lostShare(e.lost, e.potential, 0.08, 0.15),
       meter: e.potential ? { value: e.lost, max: e.potential, status: lostShare(e.lost, e.potential, 0.08, 0.15), markers: [{ at: e.potential * 0.08, label: '8%' }] } : null,
     },
     {
-      label: 'Energy overhead', icon: faGears, gauge: true, value: fmt(e.overhead), unit: '/t',
+      gauge: true, label: 'Energy overhead', value: fmt(e.overhead), unit: '/t',
       sub: 'freight and repairs: the price of running', status: 'neutral',
       meter: e.potential ? { value: e.overhead, max: e.potential, status: 'neutral' } : null,
     },
     {
-      label: 'CPU lost', icon: faMicrochip, gauge: true, value: c.lost.toFixed(2), unit: '/t',
+      gauge: true, label: 'CPU lost', value: c.lost.toFixed(2), unit: '/t',
       sub: r.measured ? `${pctOf(c.lost, c.used)} of ${c.used.toFixed(1)} used: idle creeps, full bucket` : 'not measured yet',
       status: r.measured ? lostShare(c.lost, c.used, 0.03, 0.08) : 'neutral',
       meter: r.measured && c.used ? { value: c.lost, max: c.used, status: lostShare(c.lost, c.used, 0.03, 0.08) } : null,
     },
     {
-      label: 'CPU overhead', icon: faGears, gauge: true, value: c.overhead.toFixed(1), unit: '/t',
+      gauge: true, label: 'CPU overhead', value: c.overhead.toFixed(1), unit: '/t',
       sub: `${pctOf(c.overhead, c.used)} of the CPU used`, status: 'neutral',
       meter: c.used ? { value: c.overhead, max: c.used, status: 'neutral' } : null,
     },
@@ -214,32 +236,35 @@ const flow = computed(() => {
   const item = (k) => r.energy.items.find((i) => i.key === k)?.perTick || 0;
   const segs = [
     { key: 'upgrade', label: 'Upgrading', value: e.upgrade || 0, cls: 'bg-indigo-500' },
-    { key: 'spawn', label: 'Spawning', value: e.spawn || 0, cls: 'bg-sky-500' },
-    { key: 'spend', label: 'Other spending', value: (e.build || 0) + (e.towerDefense || 0) + (e.sent || 0), cls: 'bg-teal-500' },
+    { key: 'spawn', label: 'Spawning', value: e.spawn || 0, cls: 'bg-slate-600' },
+    { key: 'spend', label: 'Other spending', value: (e.build || 0) + (e.towerDefense || 0) + (e.sent || 0), cls: 'bg-slate-400' },
     { key: 'banked', label: 'Banked', value: Math.max(0, e.banked || 0), cls: 'bg-emerald-500' },
-    { key: 'overhead', label: 'Overhead', value: r.energy.overhead, cls: 'bg-slate-400' },
+    { key: 'overhead', label: 'Overhead', value: r.energy.overhead, cls: 'bg-slate-300' },
     { key: 'lost', label: 'Lost', value: item('other') + item('linkLoss') + item('decay'), cls: 'bg-rose-500' },
     { key: 'unharvested', label: 'Left in sources', value: item('unharvested'), cls: 'bg-rose-300' },
   ];
   return segs.filter((s) => s.value > 0.05);
 });
+// The page's verdict: energy lost against what comes in, as the tile judges it.
+const status = computed(() => lostShare(report.value.energy.lost, report.value.energy.potential, 0.08, 0.15));
+
 const flowTotal = computed(() => flow.value.reduce((n, s) => n + s.value, 0) || 1);
 
 // Fixed colour per cause, so a cause keeps its colour as others come and go.
-const CAUSE_COLOR = {
-  unharvested: PALETTE.orange, other: PALETTE.rose, linkLoss: PALETTE.violet, decay: PALETTE.amber, early: PALETTE.slate,
-  idle: PALETTE.indigo, overflow: PALETTE.sky,
-};
+// Each chart takes the categorical slots in order (read at build time, so
+// the dark steps apply in dark mode).
+const CAUSE_SLOT = { unharvested: 0, other: 1, linkLoss: 2, decay: 3, early: 8, idle: 0, overflow: 1 };
+const causeColor = (key) => seriesColors()[CAUSE_SLOT[key] ?? 8];
 const energyChart = computed(() => base({
   chart: { type: 'area', stacked: true },
-  colors: series.value.energy.map((s) => CAUSE_COLOR[s.key]),
+  colors: series.value.energy.map((s) => causeColor(s.key)),
   stroke: { width: 1.5 },
   fill: { type: 'solid', opacity: 0.55 },
   yaxis: { min: 0, labels: { formatter: (v) => (v === null ? '' : v.toFixed(0)) } },
   tooltip: { y: { formatter: (v) => (v === null ? '—' : `${v.toFixed(1)}/t`) } },
 }));
 const cpuChart = computed(() => base({
-  colors: series.value.cpu.map((s) => CAUSE_COLOR[s.key]),
+  colors: series.value.cpu.map((s) => causeColor(s.key)),
   yaxis: { min: 0, labels: { formatter: (v) => (v === null ? '' : v.toFixed(2)) } },
   tooltip: { y: { formatter: (v) => (v === null ? '—' : `${v.toFixed(2)} CPU`) } },
 }));

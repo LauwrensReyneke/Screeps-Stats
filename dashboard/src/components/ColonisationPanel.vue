@@ -6,19 +6,19 @@
       its own, no terminal yet) is sent couriers from the nearest room with 20K+ to spare, within three rooms, until
       the terminal network can feed it. Milestones are the first tick each was reached.
     </template>
-    <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <div v-for="f in facts" :key="f.label" class="rounded-xl bg-slate-50 px-3 py-2">
-        <dt class="text-[11px] font-bold uppercase tracking-wide text-slate-400">{{ f.label }}</dt>
-        <dd class="mt-0.5 text-base font-extrabold tabular-nums text-slate-900">{{ f.value }}</dd>
+    <dl class="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 sm:grid-cols-4">
+      <div v-for="f in facts" :key="f.label" class="bg-white px-3 py-2.5">
+        <dt class="text-[12px] text-slate-500">{{ f.label }}</dt>
+        <dd class="mt-0.5 text-[15px] font-semibold tracking-tight text-slate-900">{{ f.value }}</dd>
         <dd class="text-[11px] text-slate-500">{{ f.sub }}</dd>
       </div>
     </dl>
     <div v-if="colonies.length" class="mt-4">
-      <div class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Young colonies</div>
+      <div class="text-[12px] text-slate-500">Young colonies</div>
       <ul class="mt-2 space-y-2">
-        <li v-for="c in colonies" :key="c.room" class="rounded-xl border border-slate-200 px-3 py-2">
+        <li v-for="c in colonies" :key="c.room" class="rounded-lg border border-slate-200 px-3 py-2.5">
           <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <span class="text-sm font-bold text-slate-900">{{ c.room }} · RCL {{ c.rcl }}</span>
+            <span class="font-mono text-[12.5px] font-medium text-slate-900">{{ c.room }} · RCL {{ c.rcl }}</span>
             <span class="text-xs text-slate-500">
               {{ c.couriers }} courier{{ c.couriers === 1 ? '' : 's' }}<span v-if="c.sponsor"> from {{ c.sponsor }}</span>
             </span>

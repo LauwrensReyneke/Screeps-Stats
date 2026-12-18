@@ -12,15 +12,15 @@
     <!-- Colony: where it comes from, where it goes -->
     <div class="space-y-3">
       <div v-for="side in sides" :key="side.key">
-        <div class="mb-1 flex items-baseline justify-between text-[11px] font-bold uppercase tracking-wide text-slate-400">
+        <div class="mb-1 flex items-baseline justify-between text-[12px] text-slate-500">
           <span>{{ side.label }}</span>
           <span class="tabular-nums text-slate-500">{{ fmt(side.sum) }} / tick</span>
         </div>
-        <div class="flex h-7 w-full overflow-hidden rounded-lg bg-slate-100">
+        <div class="flex h-6 w-full gap-[2px] overflow-hidden rounded-md bg-slate-100">
           <div
             v-for="seg in side.segments" :key="seg.key"
-            class="seg flex items-center justify-center overflow-hidden text-[10px] font-bold text-snow"
-            :class="seg.cls"
+            class="seg flex items-center justify-center overflow-hidden text-[10px] font-medium"
+            :class="[seg.cls, lightFill(seg.cls) ? 'text-slate-800' : 'text-snow']"
             :style="{ width: `${seg.pct}%` }"
             :title="`${seg.label}: ${fmt(seg.value)} / tick (${seg.pct.toFixed(0)}%)`"
           >
@@ -38,22 +38,22 @@
 
     <!-- Per room -->
     <div class="mt-5 overflow-x-auto">
-      <table class="w-full text-sm">
-        <thead class="text-left text-[11px] uppercase tracking-wide text-slate-400">
+      <table class="w-full text-[13px]">
+        <thead class="text-left text-[12px] text-slate-500">
           <tr>
-            <th class="py-1.5 pr-3 font-bold">Room</th>
-            <th class="py-1.5 pr-3 text-right font-bold">In / tick</th>
-            <th class="w-1/2 py-1.5 pr-3 font-bold">Where it goes</th>
-            <th class="py-1.5 pr-3 text-right font-bold">To controller</th>
-            <th class="py-1.5 text-right font-bold">Unaccounted</th>
+            <th class="py-1.5 pr-3 font-normal">Room</th>
+            <th class="py-1.5 pr-3 text-right font-normal">In / tick</th>
+            <th class="w-1/2 py-1.5 pr-3 font-normal">Where it goes</th>
+            <th class="py-1.5 pr-3 text-right font-normal">To controller</th>
+            <th class="py-1.5 text-right font-normal">Unaccounted</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="r in rows" :key="r.name" class="border-t border-slate-100">
-            <td class="py-2 pr-3 font-bold text-slate-900">{{ r.name }}</td>
+          <tr v-for="r in rows" :key="r.name" class="border-t border-slate-200">
+            <td class="font-mono text-[12.5px] py-2 pr-3 font-medium text-slate-900">{{ r.name }}</td>
             <td class="py-2 pr-3 text-right tabular-nums">{{ fmt(r.in) }}</td>
             <td class="py-2 pr-3">
-              <div class="flex h-3 w-full overflow-hidden rounded bg-slate-100">
+              <div class="flex h-2 w-full gap-px overflow-hidden rounded-full bg-slate-100">
                 <div
                   v-for="seg in r.segments" :key="seg.key"
                   class="seg" :class="seg.cls"
@@ -65,8 +65,10 @@
             <td class="py-2 pr-3 text-right tabular-nums" :class="r.upgradeShare < 0.3 ? 'text-rose-600' : 'text-slate-900'">
               {{ (r.upgradeShare * 100).toFixed(0) }}%
             </td>
-            <td class="py-2 text-right tabular-nums" :class="Math.abs(r.other) > Math.max(5, r.in * 0.15) ? 'text-amber-600' : 'text-slate-500'">
-              {{ fmtSigned(r.other) }}
+            <!-- Unaccounted: small and noisy everywhere but a leak, so only a leak shows. -->
+            <td class="py-2 text-right tabular-nums">
+              <span v-if="Math.abs(r.other) > Math.max(5, r.in * 0.15)" class="text-amber-700" :title="'More than 15% of the room\'s income is unaccounted: a leak with no name yet'">{{ fmtSigned(r.other) }}</span>
+              <span v-else class="text-slate-300" :title="`${fmtSigned(r.other)} a tick: within the noise`">·</span>
             </td>
           </tr>
         </tbody>
@@ -76,6 +78,8 @@
 </template>
 
 <script setup>
+// Light fills carry dark text.
+const lightFill = (cls) => /-(100|200|300)$/.test(cls);
 import { computed } from 'vue';
 import { faBolt } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
@@ -85,25 +89,28 @@ const props = defineProps({ energy: { type: Object, default: null } });
 // Sources of energy, then its uses. Colours: violet is GCL, warm colours are
 // upkeep, blue is logistics.
 const SOURCES = [
-  { key: 'harvest', label: 'Harvest', short: 'harvest', cls: 'bg-emerald-500' },
-  { key: 'remote', label: 'Remote mining', short: 'remote', cls: 'bg-teal-500' },
-  { key: 'received', label: 'Received', short: 'received', cls: 'bg-cyan-500' },
-  { key: 'bought', label: 'Bought', short: 'bought', cls: 'bg-lime-500' },
+// Colour by role, not one hue each: income is the accent's ramp (harvest
+// strongest); of spending, upgrading (the goal) is the accent and upkeep is
+// grey; energy lost is amber, tower defence red, banked green.
+  { key: 'harvest', label: 'Harvest', short: 'harvest', cls: 'bg-indigo-600' },
+  { key: 'remote', label: 'Remote mining', short: 'remote', cls: 'bg-indigo-400' },
+  { key: 'received', label: 'Received', short: 'received', cls: 'bg-indigo-300' },
+  { key: 'bought', label: 'Bought', short: 'bought', cls: 'bg-indigo-200' },
   { key: 'drawn', label: 'Drawn from stores', short: 'stores', cls: 'bg-slate-400' },
-  { key: 'otherIn', label: 'Unaccounted (in)', short: '?', cls: 'bg-slate-300' },
+  { key: 'otherIn', label: 'Unaccounted (in)', short: '?', cls: 'bg-slate-200' },
 ];
 const USES = [
-  { key: 'upgrade', label: 'Upgrading', short: 'upgrade', cls: 'bg-violet-500' },
-  { key: 'spawn', label: 'Spawning', short: 'spawn', cls: 'bg-indigo-400' },
-  { key: 'build', label: 'Building', short: 'build', cls: 'bg-amber-500' },
-  { key: 'repair', label: 'Creep repairs', short: 'repair', cls: 'bg-orange-400' },
-  { key: 'towerRepair', label: 'Tower repairs', short: 'towers', cls: 'bg-rose-400' },
-  { key: 'towerDefense', label: 'Tower defence', short: 'defence', cls: 'bg-rose-600' },
-  { key: 'linkLoss', label: 'Link losses', short: 'links', cls: 'bg-slate-500' },
-  { key: 'sent', label: 'Sent away', short: 'sent', cls: 'bg-sky-400' },
-  { key: 'freight', label: 'Freight', short: 'freight', cls: 'bg-sky-600' },
-  { key: 'banked', label: 'Banked', short: 'banked', cls: 'bg-emerald-300' },
-  { key: 'otherOut', label: 'Unaccounted (out)', short: '?', cls: 'bg-slate-300' },
+  { key: 'upgrade', label: 'Upgrading', short: 'upgrade', cls: 'bg-indigo-500' },
+  { key: 'spawn', label: 'Spawning', short: 'spawn', cls: 'bg-slate-600' },
+  { key: 'build', label: 'Building', short: 'build', cls: 'bg-slate-500' },
+  { key: 'repair', label: 'Creep repairs', short: 'repair', cls: 'bg-slate-400' },
+  { key: 'towerRepair', label: 'Tower repairs', short: 'towers', cls: 'bg-slate-300' },
+  { key: 'towerDefense', label: 'Tower defence', short: 'defence', cls: 'bg-rose-500' },
+  { key: 'linkLoss', label: 'Link losses', short: 'links', cls: 'bg-amber-500' },
+  { key: 'sent', label: 'Sent away', short: 'sent', cls: 'bg-indigo-200' },
+  { key: 'freight', label: 'Freight', short: 'freight', cls: 'bg-amber-300' },
+  { key: 'banked', label: 'Banked', short: 'banked', cls: 'bg-emerald-500' },
+  { key: 'otherOut', label: 'Unaccounted (out)', short: '?', cls: 'bg-slate-200' },
 ];
 
 // Banked and unaccounted can be negative: a room drawing on its stores, or

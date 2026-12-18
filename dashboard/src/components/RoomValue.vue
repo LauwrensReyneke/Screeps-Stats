@@ -11,22 +11,22 @@
       figure there is partly an investment.
     </template>
 
-    <p v-if="!rows.length" class="py-6 text-center text-sm text-slate-400">No room CPU measured in this range yet.</p>
+    <p v-if="!rows.length" class="py-6 text-center text-[13px] text-slate-400">No room CPU measured in this range yet.</p>
     <div v-else class="-mx-1 overflow-x-auto px-1">
-      <table class="w-full min-w-[640px] text-sm">
-        <thead class="text-left text-[11px] uppercase tracking-wide text-slate-400">
+      <table class="w-full min-w-[640px] text-[13px]">
+        <thead class="text-left text-[12px] text-slate-500">
           <tr>
-            <th class="py-1.5 pr-3 font-bold">Room</th>
-            <th class="py-1.5 pr-3 text-right font-bold">Upgrading</th>
-            <th class="py-1.5 pr-3 text-right font-bold">CPU</th>
-            <th class="w-1/3 py-1.5 pr-3 font-bold">Upgrading per CPU</th>
-            <th class="py-1.5 pr-3 text-right font-bold">To controller</th>
-            <th class="py-1.5 font-bold"></th>
+            <th class="py-1.5 pr-3 font-normal">Room</th>
+            <th class="py-1.5 pr-3 text-right font-normal">Upgrading</th>
+            <th class="py-1.5 pr-3 text-right font-normal">CPU</th>
+            <th class="w-1/3 py-1.5 pr-3 font-normal">Upgrading per CPU</th>
+            <th class="py-1.5 pr-3 text-right font-normal">To controller</th>
+            <th class="py-1.5 font-normal"></th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="r in rows" :key="r.name" class="cursor-pointer border-t border-slate-100 hover:bg-slate-50" @click="$emit('open', r.name)">
-            <td class="py-2 pr-3 font-bold text-slate-900">{{ r.name }} <span class="text-xs font-medium text-slate-400">RCL{{ r.rcl }}</span></td>
+          <tr v-for="r in rows" :key="r.name" class="cursor-pointer border-t border-slate-200 hover:bg-slate-50" @click="$emit('open', r.name)">
+            <td class="font-mono text-[12.5px] py-2 pr-3 font-medium text-slate-900">{{ r.name }} <span class="ml-1 font-mono text-[11px] font-normal text-slate-400">RCL{{ r.rcl }}</span></td>
             <td class="py-2 pr-3 text-right tabular-nums">{{ r.upgrade.toFixed(1) }}/t</td>
             <td class="py-2 pr-3 text-right tabular-nums">{{ r.cpu.toFixed(2) }}</td>
             <td class="py-2 pr-3">
@@ -35,12 +35,12 @@
                   <div class="h-3 rounded" :class="BAR[r.level]" :style="{ width: `${r.perCpu !== null ? Math.max(2, (r.perCpu / best) * 100) : 0}%` }"></div>
                   <div v-if="colony.perCpu" class="absolute -top-0.5 h-4 w-0.5 rounded bg-slate-500" :style="{ left: `${(colony.perCpu / best) * 100}%` }" title="colony average"></div>
                 </div>
-                <span class="w-10 text-right text-xs font-bold tabular-nums text-slate-900">{{ r.perCpu !== null ? r.perCpu.toFixed(1) : '—' }}</span>
+                <span class="w-10 text-right text-xs font-medium tabular-nums text-slate-900">{{ r.perCpu !== null ? r.perCpu.toFixed(1) : '—' }}</span>
               </div>
             </td>
             <td class="py-2 pr-3 text-right tabular-nums text-slate-700">{{ r.toController !== null ? `${Math.round(r.toController * 100)}%` : '—' }}</td>
             <td class="py-2">
-              <span class="whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold" :class="CHIP[r.level]">{{ r.note }}</span>
+              <span class="whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium" :class="CHIP[r.level]">{{ r.note }}</span>
             </td>
           </tr>
         </tbody>

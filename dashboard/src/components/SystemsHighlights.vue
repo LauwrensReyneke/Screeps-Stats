@@ -2,18 +2,17 @@
   <!-- Systems at a glance, by question, so the charts below are optional:
        where the CPU goes now, which roles cost most, where code changes would
        save most, what grew over the range, and the costliest rooms. -->
-  <section class="card px-5 py-4">
-    <header class="flex flex-wrap items-baseline gap-2">
-      <font-awesome-icon :icon="faListOl" class="text-sm text-indigo-500" />
-      <h2 class="text-[15px] font-bold text-slate-900">Overview</h2>
-      <span class="text-xs text-slate-500">where the CPU goes, and where to look to save it; select a group for its detail</span>
+  <section class="card">
+    <header class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-slate-200 px-5 py-3">
+      <h2 class="text-[14px] font-medium text-slate-900">Overview</h2>
+      <span class="text-[12px] text-slate-500">where the CPU goes, and where to look to save it; select a group for its detail</span>
     </header>
-    <div class="mt-3 grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-5">
-      <div v-for="g in groups" :key="g.key">
-        <button type="button" class="group flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-indigo-600" @click="g.to ? $emit('section', g.to) : null">
-          <font-awesome-icon :icon="g.icon" class="text-[10px]" :class="g.fg" />{{ g.label }}
+    <div class="grid grid-cols-1 divide-slate-200 sm:grid-cols-2 sm:divide-x xl:grid-cols-5">
+      <div v-for="g in groups" :key="g.key" class="min-w-0 px-3 py-3">
+        <button type="button" class="group flex items-center gap-1.5 px-1.5 text-[12px] text-slate-500 hover:text-slate-900" @click="g.to ? $emit('section', g.to) : null">
+          <font-awesome-icon :icon="g.icon" class="text-[10px] text-slate-400" />{{ g.label }}<font-awesome-icon v-if="g.to" :icon="faArrowRight" class="text-[8px] opacity-0 transition-opacity group-hover:opacity-100" />
         </button>
-        <p v-if="!g.items.length" class="mt-1.5 text-xs text-slate-400">{{ g.empty }}</p>
+        <p v-if="!g.items.length" class="mt-1.5 px-1.5 text-[12px] text-slate-400">{{ g.empty }}</p>
         <ol v-else class="mt-1.5 flex flex-col gap-1">
           <li v-for="it in g.items" :key="it.name">
             <component
@@ -21,8 +20,8 @@
               class="flex w-full items-baseline gap-2 rounded-md px-1.5 py-1 text-left" :class="it.room ? 'group hover:bg-slate-50' : ''"
               @click="it.room ? $emit('open', it.room) : null"
             >
-              <span class="truncate text-sm font-bold text-slate-900" :class="it.room ? 'group-hover:text-indigo-600' : ''">{{ it.name }}</span>
-              <span class="ml-auto shrink-0 text-sm font-extrabold tabular-nums" :class="g.fg">{{ it.value }}</span>
+              <span class="truncate text-[13px] font-medium text-slate-900" :class="it.room ? 'font-mono text-[12.5px]' : ''">{{ it.name }}</span>
+              <span class="ml-auto shrink-0 text-[13px] font-medium" :class="g.fg">{{ it.value }}</span>
             </component>
             <p class="px-1.5 text-[11px] text-slate-500">{{ it.note }}</p>
           </li>
@@ -34,7 +33,7 @@
 
 <script setup>
 import { computed } from 'vue';
-import { faListOl, faLayerGroup, faUsers, faCode, faArrowTrendUp, faHouse } from '@fortawesome/free-solid-svg-icons';
+import { faListOl, faLayerGroup, faUsers, faCode, faArrowTrendUp, faHouse, faArrowRight } from '@fortawesome/free-solid-svg-icons';
 import { roleInfo } from '../lib/roles.js';
 
 const props = defineProps({
@@ -86,7 +85,7 @@ const groups = computed(() => {
   const label = (role) => roleInfo(role).label;
   return [
     {
-      key: 'phases', label: 'Costliest phases', icon: faLayerGroup, fg: 'text-amber-600', empty: 'No phases reported.', to: 'sec-cpu',
+      key: 'phases', label: 'Costliest phases', icon: faLayerGroup, fg: 'text-slate-900', empty: 'No phases reported.', to: 'sec-cpu',
       items: phases.map((p) => ({ name: p.name, value: cpu(p.v), note: `${Math.round((p.v / total) * 100)}% of the loop` })),
     },
     {
@@ -94,7 +93,7 @@ const groups = computed(() => {
       items: roles.map((a) => ({ name: label(a.role), value: cpu(a.cpu), note: `${a.runs.toFixed(0)} creeps, ${Math.round(((a.intents * 0.2) / (a.cpu || 1)) * 100)}% intents` })),
     },
     {
-      key: 'logic', label: 'Most to gain in code', icon: faCode, fg: 'text-indigo-600', empty: 'No role spends much on its own logic.', to: 'sec-intents',
+      key: 'logic', label: 'Most to gain in code', icon: faCode, fg: 'text-slate-900', empty: 'No role spends much on its own logic.', to: 'sec-intents',
       items: logic.map((a) => ({ name: label(a.role), value: cpu(a.logic), note: `${(a.logicPerRun * 1000).toFixed(0)} mCPU a run of logic, ${Math.round((a.logic / (a.cpu || 1)) * 100)}% of the role` })),
     },
     {

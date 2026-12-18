@@ -15,7 +15,7 @@ export const isDark = computed(() => (themePref.value === 'system' ? systemDark.
 function apply(dark) {
   if (typeof document === 'undefined') return;
   document.documentElement.classList.toggle('dark', dark);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0a1020' : '#f4f6f9');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#09090b' : '#fafafa');
 }
 apply(isDark.value);
 watch(isDark, apply);

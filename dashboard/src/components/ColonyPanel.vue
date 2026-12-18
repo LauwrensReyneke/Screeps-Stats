@@ -2,8 +2,8 @@
   <Panel title="Colony" :icon="faCity" :subtitle="subtitle">
     <template #info>
       Stored energy is storage plus terminal in owned rooms, the buffer the
-      economy runs on. Population is creeps by role; credits are the market
-      balance (energy and boost purchases come out of it).
+      economy runs on. Population is creeps by role, stacked; it moves in whole creeps, so it is drawn in steps.
+      Credits are on the Overview chart.
     </template>
     <template #actions>
       <TabSwitch v-model="tab" :tabs="TABS" />
@@ -15,10 +15,10 @@
           <!-- One series: the colony's total, or one room (13 stacked colours
                could not be told apart). -->
           <div class="mb-1 flex items-center gap-2 text-xs">
-            <label for="colony-room" class="font-bold text-slate-500">Show</label>
+            <label for="colony-room" class="text-[12px] text-slate-500">Show</label>
             <select
               id="colony-room" v-model="energyRoom"
-              class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+              class="h-7 rounded-md border border-slate-200 bg-white px-2 font-mono text-[12px] text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
             >
               <option value="all">All rooms (total)</option>
               <option v-for="n in energyRooms" :key="n" :value="n">{{ n }}</option>
@@ -28,13 +28,8 @@
           <EmptyChart v-else :height="280" />
         </template>
 
-        <template v-else-if="tab === 'population'">
-          <ApexChart v-if="populationSeries.length" type="area" height="300" :options="populationOptions" :series="populationSeries" />
-          <EmptyChart v-else :height="300" />
-        </template>
-
         <template v-else>
-          <ApexChart v-if="history.length > 1" type="area" height="300" :options="creditOptions" :series="creditSeries" />
+          <ApexChart v-if="populationSeries.length" type="area" height="300" :options="populationOptions" :series="populationSeries" />
           <EmptyChart v-else :height="300" />
         </template>
       </div>
@@ -49,7 +44,7 @@ import { faCity } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 import TabSwitch from './TabSwitch.vue';
 import EmptyChart from './EmptyChart.vue';
-import { base, PALETTE, stableOptions } from '../lib/apex.js';
+import { base, PALETTE } from '../lib/apex.js';
 import { fmtCompact, fmtSigned } from '../lib/format.js';
 import { usePref } from '../lib/prefs.js';
 
@@ -62,23 +57,18 @@ const props = defineProps({
 const TABS = [
   { key: 'energy', label: 'Stored energy' },
   { key: 'population', label: 'Population' },
-  { key: 'credits', label: 'Credits' },
 ];
-// GCL moved to the GCL panel (time to next level); an old saved 'gcl' tab
-// falls back to stored energy.
+// GCL moved to the GCL panel (time to next level) and credits to the
+// Overview's chart (as steps); an old saved tab falls back to stored energy.
 const tab = usePref('colonyTab', 'energy');
 if (!TABS.some((t) => t.key === tab.value)) tab.value = 'energy';
 
 const subtitle = computed(() => {
-  if (tab.value === 'credits' && props.history.length > 1) {
-    const d = props.history.at(-1).credits - props.history[0].credits;
-    return `${fmtSigned(d)} credits over the range`;
-  }
   if (tab.value === 'energy') {
     const total = energyTotals.value;
     if (total.length > 1) return `${fmtCompact(total.at(-1)[1])} stored · ${fmtSigned(total.at(-1)[1] - total[0][1])} over the range`;
   }
-  return 'Energy, population and credits';
+  return 'Stored energy and population';
 });
 
 // Series per owned room, aligned on bucket start so stacking lines up.
@@ -125,7 +115,7 @@ const shownEnergy = computed(() => {
 const energyOptions = base({
   colors: [PALETTE.indigo],
   stroke: { width: 2 },
-  fill: { type: 'gradient', gradient: { opacityFrom: 0.3, opacityTo: 0.03 } },
+  fill: { type: 'gradient', gradient: { opacityFrom: 0.14, opacityTo: 0 } },
   yaxis: [{ min: 0, labels: { formatter: (v) => fmtCompact(v) } }],
   legend: { show: false },
   tooltip: { y: { formatter: (v) => fmtCompact(v, 2) } },
@@ -156,18 +146,13 @@ const populationSeries = computed(() => {
 });
 const populationOptions = base({
   chart: { stacked: true },
-  stroke: { width: 1 },
-  fill: { type: 'gradient', gradient: { opacityFrom: 0.5, opacityTo: 0.2 } },
+  // Whole creeps that change on a spawn or a death: steps, not slopes. Solid
+  // bands, each role its categorical slot.
+  stroke: { width: 1, curve: 'stepline' },
+  fill: { type: 'solid', opacity: 0.75 },
   yaxis: [{ labels: { formatter: (v) => Math.round(v) } }],
   tooltip: { shared: true },
 });
 
-const creditSeries = computed(() => [{ name: 'Credits', data: props.history.map((r) => [r.ts, Math.round(r.credits)]) }]);
-const creditOptions = stableOptions(() => base({
-  colors: [PALETTE.emerald],
-  fill: { type: 'gradient', gradient: { opacityFrom: 0.3, opacityTo: 0.02 } },
-  yaxis: { labels: { formatter: (v) => fmtCompact(v) } },
-  tooltip: { y: { formatter: (v) => fmtCompact(v, 2) } },
-}));
 
 </script>

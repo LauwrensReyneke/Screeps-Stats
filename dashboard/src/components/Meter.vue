@@ -1,6 +1,6 @@
 <template>
-  <!-- A ratio against a limit: the fill carries the state, the track is a
-       lighter step of the same ramp, threshold ticks mark the lines that
+  <!-- A ratio against a limit: the fill carries the state, the track is
+       neutral, threshold ticks mark the lines that
        matter. State is never colour alone: the caller prints a status word. -->
   <div
     class="relative w-full rounded-full" :class="[RAMP[status].track, thin ? 'h-1.5' : 'h-2.5']"
@@ -30,11 +30,12 @@ const props = defineProps({
   thin: { type: Boolean, default: false },
 });
 
+// The fill carries the state; every track is the same neutral hairline step.
 const RAMP = {
-  neutral: { fill: 'bg-indigo-500', track: 'bg-indigo-100' },
-  good: { fill: 'bg-emerald-500', track: 'bg-emerald-100' },
-  warning: { fill: 'bg-amber-500', track: 'bg-amber-100' },
-  critical: { fill: 'bg-rose-500', track: 'bg-rose-100' },
+  neutral: { fill: 'bg-indigo-500', track: 'bg-slate-100' },
+  good: { fill: 'bg-emerald-500', track: 'bg-slate-100' },
+  warning: { fill: 'bg-amber-500', track: 'bg-slate-100' },
+  critical: { fill: 'bg-rose-500', track: 'bg-slate-100' },
 };
 
 function pct(v) {

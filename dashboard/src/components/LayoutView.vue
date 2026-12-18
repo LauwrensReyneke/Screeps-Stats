@@ -3,36 +3,31 @@
     <!-- ── Focus: what is happening, what comes next, what it costs ───────── -->
     <!-- The migration as a whole is in the tracker above; this keeps the
          empire-wide control and the missing-data note. -->
-    <section v-if="(actionsOn && anyActive) || !hasSummaries" class="card px-5 py-3">
-      <div v-if="actionsOn && anyActive" class="flex justify-end">
-        <button type="button" class="rounded-md bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-200 disabled:opacity-50"
-          :disabled="!!sending" @click="send(layoutGlobalPaused ? 'resumeAll' : 'pauseAll')">
-          {{ layoutGlobalPaused ? 'Resume all rebuilds' : 'Pause all rebuilds' }}
-        </button>
-      </div>
-      <p v-if="!hasSummaries" class="mt-3 text-xs text-amber-700">
+    <!-- Pause / resume all now sits in the Migration header (allControl below). -->
+    <section v-if="!hasSummaries" class="card px-5 py-3">
+      <p class="text-xs text-amber-700">
         No layout data in the stats frame yet: the bot reports it once each room is planned. If this persists, restart the
         dashboard's API server (<code>npm run dev</code>) so it runs the current code.
       </p>
     </section>
 
-    <div class="grid gap-6 lg:grid-cols-[minmax(260px,320px)_1fr]">
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(260px,320px)_1fr]">
       <!-- ── Rooms ─────────────────────────────────────────────────────────── -->
       <section class="card self-start p-3">
         <template v-for="g in groups" :key="g.label">
-          <h3 v-if="g.rooms.length" class="px-2 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">{{ g.label }}</h3>
+          <h3 v-if="g.rooms.length" class="px-2 pb-1 pt-2 text-[12px] text-slate-500">{{ g.label }}</h3>
           <button
             v-for="r in g.rooms" :key="r.name" type="button"
-            class="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors"
-            :class="r.name === selected ? 'bg-indigo-50 ring-1 ring-indigo-200' : 'hover:bg-slate-50'"
+            class="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left transition-colors"
+            :class="r.name === selected ? 'bg-slate-100' : 'hover:bg-slate-50'"
             @click="select(r.name)"
           >
             <span class="min-w-0">
-              <span class="block text-sm font-bold text-slate-900">{{ r.name }} <span class="text-xs font-semibold text-slate-400">RCL {{ r.rcl }}</span></span>
+              <span class="block font-mono text-[12.5px] font-medium text-slate-900">{{ r.name }} <span class="text-[11px] font-normal text-slate-400">RCL {{ r.rcl }}</span></span>
               <span class="block truncate text-[11px] text-slate-500">{{ r.line }}</span>
             </span>
             <span class="shrink-0 text-right">
-              <span class="block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide" :class="STEP_CLASS[r.step]">{{ r.stepLabel }}</span>
+              <span class="block rounded-md px-1.5 py-0.5 text-[11px]" :class="STEP_CLASS[r.step]">{{ r.stepLabel }}</span>
               <span class="mt-0.5 block text-[11px] tabular-nums text-slate-500">{{ r.costText }}</span>
             </span>
           </button>
@@ -41,40 +36,40 @@
 
       <!-- ── The selected room ─────────────────────────────────────────────── -->
       <section v-if="sel" id="sec-map" ref="mapEl" class="fold card px-5 py-4">
-        <header class="flex flex-wrap items-start justify-between gap-3">
+        <header class="-mx-5 -mt-4 border-b border-slate-200 px-5 py-3 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 class="text-lg font-extrabold text-slate-900">{{ sel.name }} <span class="text-sm font-semibold text-slate-400">RCL {{ sel.rcl }}</span></h2>
+            <h2 class="font-mono text-[15px] font-semibold text-slate-900">{{ sel.name }} <span class="font-sans text-[12px] font-normal text-slate-400">RCL {{ sel.rcl }}</span></h2>
             <p class="text-xs text-slate-500">{{ sel.headline }}</p>
           </div>
           <TabSwitch v-model="mode" :tabs="MODES" />
         </header>
 
         <!-- Stage -->
-        <ol class="mt-3 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+        <ol class="mt-3 flex flex-wrap items-center gap-1.5 text-[11px] font-medium">
           <template v-for="(s, i) in STEPS" :key="s.key">
-            <li class="rounded-full px-2.5 py-1"
-              :class="s.key === sel.step ? STEP_CLASS[s.key] + ' ring-2 ring-offset-1 ring-indigo-300' : stepIndex(s.key) < stepIndex(sel.step) ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400'">
+            <li class="rounded-md px-2 py-0.5"
+              :class="s.key === sel.step ? STEP_CLASS[s.key] + ' ring-1 ring-indigo-400' : stepIndex(s.key) < stepIndex(sel.step) ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400'">
               {{ s.label }}
             </li>
             <li v-if="i < STEPS.length - 1" class="text-slate-300" aria-hidden="true">→</li>
           </template>
         </ol>
-        <p v-if="sel.l && sel.l.note && sel.step !== 'planned'" class="mt-2 text-xs text-indigo-700">{{ sel.l.note }}</p>
+        <p v-if="sel.l && sel.l.note && sel.step !== 'planned'" class="mt-2 text-xs text-slate-600">{{ sel.l.note }}</p>
         <p v-if="sel.l && sel.l.manual" class="mt-1 text-xs text-amber-700">Needs a person: {{ sel.l.manual }}</p>
 
         <!-- Phases: what is left to remove, in the order the rebuild works -->
         <div v-if="phaseRows.length" class="mt-3">
-          <div class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Removal order (what is left)</div>
+          <div class="text-[12px] text-slate-500">Removal order (what is left)</div>
           <div class="mt-1 flex flex-wrap gap-1.5">
             <span v-for="p in phaseRows" :key="p.key" class="rounded-md px-2 py-0.5 text-[11px] tabular-nums"
-              :class="p.current ? 'bg-indigo-100 font-bold text-indigo-800' : p.n ? 'bg-slate-100 text-slate-700' : 'bg-slate-50 text-slate-300'"
+              :class="p.current ? 'bg-indigo-50 font-medium text-indigo-700' : p.n ? 'bg-slate-100 text-slate-700' : 'bg-slate-50 text-slate-300'"
               :title="PHASE_TEXT[p.key]">
               {{ p.label }} {{ p.n }}<span v-if="p.cost"> · {{ k(p.cost) }}</span>
             </span>
           </div>
         </div>
 
-        <div class="mt-4 grid gap-5 xl:grid-cols-[minmax(0,1fr)_260px]">
+        <div class="mt-4 grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_260px]">
           <div>
             <div v-if="detailState === 'loading'" class="flex aspect-square items-center justify-center rounded-lg bg-slate-50 text-xs text-slate-400">Loading the map…</div>
             <div v-else-if="detailState === 'error'" class="flex aspect-square flex-col items-center justify-center gap-1 rounded-lg bg-slate-50 p-4 text-center text-xs text-rose-600">
@@ -89,48 +84,48 @@
           <aside class="space-y-4 text-xs">
             <dl class="space-y-2">
               <div v-for="f in facts" :key="f.label">
-                <dt class="text-[11px] font-bold uppercase tracking-wide text-slate-400">{{ f.label }}</dt>
-                <dd class="text-sm font-bold tabular-nums text-slate-900">{{ f.value }}</dd>
+                <dt class="text-[12px] text-slate-500">{{ f.label }}</dt>
+                <dd class="text-[13px] font-medium tabular-nums text-slate-900">{{ f.value }}</dd>
                 <dd v-if="f.sub" class="text-[11px] text-slate-500">{{ f.sub }}</dd>
               </div>
             </dl>
             <div v-if="sel.l && sel.l.issues && sel.l.issues.length">
-              <div class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Audit</div>
+              <div class="text-[12px] text-slate-500">Audit</div>
               <ul class="mt-1 space-y-0.5">
                 <li v-for="(i, n) in sel.l.issues" :key="n" class="text-[11px] text-slate-600">· {{ i }}</li>
               </ul>
             </div>
             <!-- Actions: sent to the game through the local API server -->
             <div v-if="actionsOn" class="space-y-2">
-              <div class="text-[11px] font-bold uppercase tracking-wide text-slate-400">Actions</div>
+              <div class="text-[12px] text-slate-500">Actions</div>
               <template v-if="confirming">
-                <div class="rounded-lg bg-amber-50 p-2.5 text-[11px] text-amber-900 ring-1 ring-amber-200">
-                  <p class="font-bold">{{ confirming.title }}</p>
+                <div class="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-800">
+                  <p class="font-medium">{{ confirming.title }}</p>
                   <p class="mt-1">{{ confirming.text }}</p>
                   <div class="mt-2 flex gap-2">
-                    <button type="button" class="rounded-md bg-amber-600 px-3 py-1 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50"
+                    <button type="button" class="btn h-7 bg-amber-600 px-2.5 text-[12px] text-white hover:bg-amber-700"
                       :disabled="!!sending" @click="send(confirming.action, sel.name)">{{ confirming.yes }}</button>
-                    <button type="button" class="rounded-md bg-white px-3 py-1 text-xs font-bold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+                    <button type="button" class="btn-outline h-7 px-2.5 text-[12px]"
                       @click="confirming = null">Cancel</button>
                   </div>
                 </div>
               </template>
               <div v-else class="flex flex-wrap gap-2">
                 <button v-for="b in buttons" :key="b.action" type="button" :disabled="!!sending"
-                  class="rounded-md px-3 py-1.5 text-xs font-bold disabled:opacity-50"
-                  :class="b.primary ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
+                  class="h-7 px-2.5 text-[12px]"
+                  :class="b.primary ? 'btn-primary' : 'btn-outline'"
                   :title="b.what" @click="b.confirm ? (confirming = b.confirm) : send(b.action, sel.name)">{{ b.label }}</button>
               </div>
               <p v-if="actionMsg" class="text-[11px]" :class="actionMsg.error ? 'text-rose-600' : 'text-emerald-700'">{{ actionMsg.text }}</p>
             </div>
             <details :open="!actionsOn">
-              <summary class="cursor-pointer text-[11px] font-bold uppercase tracking-wide text-slate-400">Console commands</summary>
+              <summary class="cursor-pointer text-[12px] text-slate-500">Console commands</summary>
               <ul class="mt-1 space-y-1">
                 <li v-for="c in commands" :key="c.cmd">
-                  <button type="button" class="group flex w-full items-center justify-between gap-2 rounded-md bg-slate-100 px-2 py-1 text-left font-mono text-[11px] text-slate-800 hover:bg-slate-200"
+                  <button type="button" class="group flex w-full items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-left font-mono text-[11px] text-slate-800 hover:border-slate-300"
                     :title="c.what" @click="copy(c.cmd)">
                     <span class="truncate">{{ c.cmd }}</span>
-                    <span class="shrink-0 font-sans text-[10px] font-bold uppercase text-slate-400 group-hover:text-indigo-600">{{ copied === c.cmd ? 'copied' : 'copy' }}</span>
+                    <span class="shrink-0 font-sans text-[11px] text-slate-400 group-hover:text-slate-900">{{ copied === c.cmd ? 'copied' : 'copy' }}</span>
                   </button>
                   <span class="text-[10px] text-slate-400">{{ c.what }}</span>
                 </li>
@@ -166,9 +161,9 @@ const STEPS = [
 const STEP_CLASS = {
   waiting: 'bg-slate-100 text-slate-500',
   planned: 'bg-slate-100 text-slate-600',
-  banking: 'bg-amber-100 text-amber-800',
-  moving: 'bg-indigo-100 text-indigo-700',
-  done: 'bg-emerald-100 text-emerald-700',
+  banking: 'bg-amber-50 text-amber-700',
+  moving: 'bg-indigo-50 text-indigo-700',
+  done: 'bg-emerald-50 text-emerald-700',
 };
 const stepIndex = (s) => STEPS.findIndex((x) => x.key === s);
 const MODES = [
@@ -386,6 +381,12 @@ const buttons = computed(() => {
 
 const EXPECT = { start: ['banking', 'moving'], stop: ['planned'], pause: null, resume: null };
 let confirmTimer = null;
+// The empire-wide pause, for the Migration header: shown only while a rebuild
+// runs and game actions are on.
+const allControl = computed(() => ({ show: actionsOn.value && anyActive.value, paused: layoutGlobalPaused.value, sending: !!sending.value }));
+function toggleAll() { send(layoutGlobalPaused.value ? 'resumeAll' : 'pauseAll'); }
+defineExpose({ allControl, toggleAll });
+
 async function send(action, room) {
   sending.value = action;
   actionMsg.value = null;

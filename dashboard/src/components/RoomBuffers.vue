@@ -2,7 +2,7 @@
   <Panel v-if="rows.length" title="Room energy buffers" :icon="faBatteryHalf" :subtitle="subtitle">
     <template #info>
       Energy each room can draw on, as the bot counts it: storage plus the terminal above its 5K market
-      reserve, on one scale so rooms compare. The tick is the <b>10K bank target</b>. Each room plans its
+      reserve, on one scale so rooms compare. The tick is the room's <b>bank target</b> (the Bank per room setting, 10K by default). Each room plans its
       upgrading from what it earns (its <b>budget</b>): income less upkeep, plus whatever it holds over the target
       spread over 1,500 ticks (or less, to refill below it), so rooms settle at the target rather than run dry.
       Red: in deficit, now an emergency only (no bank and the spawn network under half full); amber: under the
@@ -32,7 +32,9 @@ const usable = (r) => (Number(r.storageEnergy) || 0) + Math.max(0, (Number(r.ter
 
 const owned = computed(() => props.rooms.filter((r) => r.owned));
 // One scale for every row: the fullest room, at least twice the deficit line.
-const scale = computed(() => Math.max(BANK_TARGET * 3, ...owned.value.map((r) => usable(r))));
+// Wide enough that every room's target tick is on the bar (the target is a
+// setting: 10K by default, 50K since 2026-12-18).
+const scale = computed(() => Math.max(...owned.value.map((r) => targetOf(r) * 1.5), ...owned.value.map((r) => usable(r)), BANK_TARGET * 3));
 
 const rows = computed(() => owned.value.map((r) => {
   const e = usable(r);

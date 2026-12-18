@@ -1,24 +1,23 @@
 <template>
   <!-- The rooms worth a look, by question, so the graphs below are optional:
-       whose bank falls or grows most, who upgrades least, who costs most CPU,
-       who levels next. -->
-  <section class="card px-5 py-4">
-    <header class="flex items-baseline gap-2">
-      <font-awesome-icon :icon="faListOl" class="text-sm text-indigo-500" />
-      <h2 class="text-[15px] font-bold text-slate-900">Highlights</h2>
-      <span class="text-xs text-slate-500">the top rooms for each question over {{ rangeLabel }}; select one for its detail</span>
+       whose bank falls or grows most, who upgrades least, who levels next
+       (the costliest rooms are Systems' list). The costliest rooms are Systems' list. -->
+  <section class="card">
+    <header class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-slate-200 px-5 py-3">
+      <h2 class="text-[14px] font-medium text-slate-900">Highlights</h2>
+      <span class="text-[12px] text-slate-500">the top rooms for each question over {{ rangeLabel }}; select one for its detail</span>
     </header>
-    <div class="mt-3 grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-5">
-      <div v-for="g in groups" :key="g.key">
-        <h3 class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-          <font-awesome-icon :icon="g.icon" class="text-[10px]" :class="g.fg" />{{ g.label }}
+    <div class="grid grid-cols-1 divide-slate-200 sm:grid-cols-2 sm:divide-x xl:grid-cols-4">
+      <div v-for="g in groups" :key="g.key" class="min-w-0 px-3 py-3">
+        <h3 class="flex items-center gap-1.5 px-1.5 text-[12px] text-slate-500">
+          <font-awesome-icon :icon="g.icon" class="text-[10px] text-slate-400" />{{ g.label }}
         </h3>
-        <p v-if="!g.items.length" class="mt-1.5 text-xs text-slate-400">{{ g.empty }}</p>
+        <p v-if="!g.items.length" class="mt-1.5 px-1.5 text-[12px] text-slate-400">{{ g.empty }}</p>
         <ol v-else class="mt-1.5 flex flex-col gap-1">
           <li v-for="it in g.items" :key="it.name">
             <button type="button" class="group flex w-full items-baseline gap-2 rounded-md px-1.5 py-1 text-left hover:bg-slate-50" @click="$emit('open', it.name)">
-              <span class="text-sm font-bold text-slate-900 group-hover:text-indigo-600">{{ it.name }}</span>
-              <span class="ml-auto text-sm font-extrabold tabular-nums" :class="g.fg">{{ it.value }}</span>
+              <span class="font-mono text-[12.5px] font-medium text-slate-900">{{ it.name }}</span>
+              <span class="ml-auto text-[13px] font-medium" :class="g.fg">{{ it.value }}</span>
             </button>
             <p class="px-1.5 text-[11px] text-slate-500">{{ it.note }}</p>
           </li>
@@ -30,7 +29,7 @@
 
 <script setup>
 import { computed } from 'vue';
-import { faListOl, faArrowTrendDown, faArrowTrendUp, faGaugeSimple, faMicrochip, faStairs } from '@fortawesome/free-solid-svg-icons';
+import { faListOl, faArrowTrendDown, faArrowTrendUp, faGaugeSimple, faStairs } from '@fortawesome/free-solid-svg-icons';
 import { fmtCompact, fmtSigned, fmtDuration } from '../lib/format.js';
 import { storedEnergy, progressEta, upgradeStats } from '../lib/derive.js';
 
@@ -58,7 +57,6 @@ const groups = computed(() => {
   const rate = (r) => upgradeStats(r, props.roomSeries[r.name]);
   const rcl8 = owned.value.filter((r) => r.rcl >= 8).map((r) => ({ r, u: rate(r) }))
     .filter((x) => x.u.recent < 14).sort((a, b) => a.u.recent - b.u.recent).slice(0, TOP);
-  const cpu = [...owned.value].sort((a, b) => (b.cpuTotal || 0) - (a.cpuTotal || 0)).slice(0, TOP);
   const next = owned.value.filter((r) => r.rcl < 8)
     .map((r) => ({ r, e: progressEta(props.roomSeries[r.name], { progress: 'controller_progress', total: 'controller_progress_total', level: 'rcl' }) }))
     .filter((x) => x.e?.msLeft).sort((a, b) => a.e.msLeft - b.e.msLeft).slice(0, TOP);
@@ -73,18 +71,14 @@ const groups = computed(() => {
       items: rising.map(({ r, d }) => ({ name: r.name, value: fmtSigned(d), note: `${fmtCompact(storedEnergy(r))} now` })),
     },
     {
-      key: 'upgrade', label: 'Upgrading least', icon: faGaugeSimple, fg: 'text-amber-600', empty: 'Every RCL8 room at the 15 cap.',
+      key: 'upgrade', label: 'Upgrading least', icon: faGaugeSimple, fg: 'text-slate-900', empty: 'Every RCL8 room at the 15 cap.',
       items: rcl8.map(({ r, u }) => ({
         name: r.name, value: `${u.recent.toFixed(0)}/15`,
         note: [r.budget ? `budget allows ${r.budget.allowance.toFixed(1)}` : null, u.gapShare >= 0.15 ? `stopped ${Math.round(u.gapShare * 100)}% of the range` : null].filter(Boolean).join(', ') || 'RCL8',
       })),
     },
     {
-      key: 'cpu', label: 'Most CPU', icon: faMicrochip, fg: 'text-slate-900', empty: 'No room CPU reported.',
-      items: cpu.map((r) => ({ name: r.name, value: (r.cpuTotal || 0).toFixed(2), note: `${r.creeps} creeps · RCL${r.rcl}` })),
-    },
-    {
-      key: 'next', label: 'Levels next', icon: faStairs, fg: 'text-indigo-600', empty: 'Every room at RCL8, or no rate yet.',
+      key: 'next', label: 'Levels next', icon: faStairs, fg: 'text-slate-900', empty: 'Every room at RCL8, or no rate yet.',
       items: next.map(({ r, e }) => ({ name: r.name, value: fmtDuration(e.msLeft), note: `to RCL ${r.rcl + 1}, ${share(r)}% there` })),
     },
   ];

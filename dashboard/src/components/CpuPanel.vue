@@ -18,7 +18,7 @@
       <!-- CPU and the bucket are different measures: two charts on one time axis. -->
       <template v-if="history.length > 1">
         <ApexChart :key="`cpu-${idOf(usageOptions)}`" type="line" height="220" :options="usageOptions" :series="usageSeries" />
-        <p class="mt-1 text-xs font-bold text-slate-600">Bucket</p>
+        <p class="mt-1 text-xs font-medium text-slate-600">Bucket</p>
         <ApexChart :key="`bucket-${idOf(bucketOptions)}`" type="area" height="110" :options="bucketOptions" :series="bucketSeries" />
       </template>
       <EmptyChart v-else :height="290" />
@@ -28,29 +28,29 @@
     <template v-else-if="tab === 'roles'">
       <div v-if="roleRows.length" class="space-y-4">
         <div>
-          <table class="w-full text-sm">
+          <table class="w-full text-[13px]">
             <thead>
-              <tr class="text-left text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                <th class="pb-2">Role</th>
-                <th class="pb-2 text-right">Creeps</th>
-                <th class="pb-2 text-right">CPU</th>
-                <th class="pb-2 text-right">Per creep</th>
+              <tr class="text-left text-[12px] text-slate-500">
+                <th class="pb-2 font-normal">Role</th>
+                <th class="pb-2 text-right font-normal">Creeps</th>
+                <th class="pb-2 text-right font-normal">CPU</th>
+                <th class="pb-2 text-right font-normal">Per creep</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="r in roleRows" :key="r.role" class="border-t border-slate-100">
+              <tr v-for="r in roleRows" :key="r.role" class="border-t border-slate-200">
                 <td class="py-1.5">
                   <div class="flex items-center gap-2">
                     <span class="size-2 rounded-full" :style="{ background: r.color }"></span>
-                    <span class="font-semibold text-slate-800">{{ r.role }}</span>
+                    <span class="font-medium text-slate-800">{{ r.role }}</span>
                   </div>
                   <div class="mt-1 h-1 rounded-full bg-slate-100">
                     <div class="h-1 rounded-full" :style="{ width: `${r.share * 100}%`, background: r.color }"></div>
                   </div>
                 </td>
                 <td class="py-1.5 text-right tabular-nums text-slate-600">{{ r.count.toFixed(0) }}</td>
-                <td class="py-1.5 text-right font-bold tabular-nums text-slate-900">{{ r.cpu.toFixed(2) }}</td>
-                <td class="py-1.5 text-right tabular-nums" :class="r.cpuPer > 0.3 ? 'font-bold text-amber-600' : 'text-slate-600'">{{ r.cpuPer.toFixed(3) }}</td>
+                <td class="py-1.5 text-right font-medium tabular-nums text-slate-900">{{ r.cpu.toFixed(2) }}</td>
+                <td class="py-1.5 text-right tabular-nums" :class="r.cpuPer > 0.3 ? 'font-medium text-amber-600' : 'text-slate-600'">{{ r.cpuPer.toFixed(3) }}</td>
               </tr>
             </tbody>
           </table>
@@ -58,10 +58,7 @@
             {{ roleSource }}. One game action costs 0.2 CPU, so ~0.2 per creep is the floor for a creep that acts every tick.
           </p>
         </div>
-        <div>
-          <ApexChart v-if="roleHistorySeries.length" type="area" height="240" :options="roleHistoryOptions" :series="roleHistorySeries" />
-          <EmptyChart v-else :height="120">Per-role history starts with the first snapshot that carries role CPU.</EmptyChart>
-        </div>
+        <p class="text-[12px] text-slate-500">Over time: see <b class="font-medium text-slate-700">Where CPU went, over time</b> below, by role.</p>
       </div>
       <EmptyChart v-else :height="290">The bot has not reported per-role CPU yet.</EmptyChart>
     </template>
@@ -89,7 +86,7 @@ import { faMicrochip } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 import TabSwitch from './TabSwitch.vue';
 import EmptyChart from './EmptyChart.vue';
-import { base, chrome, idOf, PALETTE, SERIES_COLORS, stableOptions } from '../lib/apex.js';
+import { base, chrome, idOf, PALETTE, seriesColors, stableOptions } from '../lib/apex.js';
 import { usePref } from '../lib/prefs.js';
 import { trueCpu } from '../lib/derive.js';
 
@@ -147,7 +144,7 @@ const bucketOptions = stableOptions(() => base({
   chart: { group: 'cpu-time', id: 'cpu-bucket' },
   colors: [PALETTE.sky],
   stroke: { width: 2 },
-  fill: { type: 'gradient', gradient: { opacityFrom: 0.28, opacityTo: 0.03 } },
+  fill: { type: 'gradient', gradient: { opacityFrom: 0.14, opacityTo: 0 } },
   xaxis: { ...timeRange.value },
   yaxis: { min: 0, max: 10000, tickAmount: 2, labels: { minWidth: 32, formatter: (v) => `${Math.round(v / 1000)}k` } },
   legend: { show: false },
@@ -155,7 +152,8 @@ const bucketOptions = stableOptions(() => base({
 }));
 const usageOptions = stableOptions(() => base({
   chart: { group: 'cpu-time', id: 'cpu-usage' },
-  colors: [PALETTE.indigo, PALETTE.emerald],
+  // The noisy sample recedes; the bot's average is the line to read.
+  colors: [PALETTE.muted, PALETTE.indigo],
   stroke: { width: [1.5, 2.5] },
   xaxis: { ...timeRange.value, labels: { show: false } },
   yaxis: [
@@ -165,11 +163,11 @@ const usageOptions = stableOptions(() => base({
   annotations: {
     yaxis: [
       { y: limit.value, borderColor: PALETTE.rose, strokeDashArray: 4,
-        label: { text: `limit ${limit.value}`, position: 'left', textAnchor: 'start', offsetX: 8, borderColor: 'transparent', style: { color: PALETTE.rose, background: 'transparent', fontWeight: 700 } } },
+        label: { text: `limit ${limit.value}`, position: 'left', textAnchor: 'start', offsetX: 8, borderColor: 'transparent', style: { color: PALETTE.rose, background: 'transparent', fontWeight: 500 } } },
       // Pixel gate to target: CPU spent on remote mining on purpose (2026-12-14).
       { y: gates.value.pixels || limit.value * 0.85, y2: gates.value.remoteSpawn || limit.value * 0.9,
         fillColor: PALETTE.amber, opacity: 0.12, borderColor: 'transparent',
-        label: { text: `pixels stop ${gates.value.pixels || limit.value * 0.85} · target ${gates.value.remoteSpawn || limit.value * 0.9}`, position: 'left', textAnchor: 'start', offsetX: 8, offsetY: 16, borderColor: 'transparent', style: { color: PALETTE.amber, background: 'transparent', fontWeight: 700 } } },
+        label: { text: `pixels stop ${gates.value.pixels || limit.value * 0.85} · target ${gates.value.remoteSpawn || limit.value * 0.9}`, position: 'left', textAnchor: 'start', offsetX: 8, offsetY: 16, borderColor: 'transparent', style: { color: PALETTE.amber, background: 'transparent', fontWeight: 500 } } },
       ...(gates.value.remoteAdd ? [{ y: gates.value.remoteAdd, borderColor: PALETTE.amber, strokeDashArray: 3, opacity: 0.6 }] : []),
     ],
   },
@@ -202,30 +200,9 @@ const roleRows = computed(() => {
   return Object.entries(acc)
     .map(([role, a]) => ({ role, count: a.count, cpu: a.cpu, cpuPer: a.count ? a.cpu / a.count : 0, share: a.cpu / total }))
     .sort((a, b) => b.cpu - a.cpu)
-    .map((r, i) => ({ ...r, color: SERIES_COLORS[i % SERIES_COLORS.length] }));
+    .map((r, i) => ({ ...r, color: seriesColors()[i % seriesColors().length] }));
 });
 
-const roleHistorySeries = computed(() => {
-  const rows = historyWithRoles.value;
-  if (rows.length < 2) return [];
-  const top = roleRows.value.slice(0, 7).map((r) => r.role);
-  const series = top.map((role) => ({ name: role, data: rows.map((r) => [r.ts, +((r.roles_cpu[role]?.cpu) || 0).toFixed(3)]) }));
-  series.push({
-    name: 'other',
-    data: rows.map((r) => [r.ts, +Object.entries(r.roles_cpu).filter(([k]) => !top.includes(k)).reduce((s, [, v]) => s + (v.cpu || 0), 0).toFixed(3)]),
-  });
-  return series;
-});
-const roleHistoryOptions = stableOptions(() => base({
-  chart: { stacked: true },
-  colors: [...roleRows.value.slice(0, 7).map((r) => r.color), PALETTE.muted],
-  stroke: { width: 1 },
-  fill: { type: 'gradient', gradient: { opacityFrom: 0.55, opacityTo: 0.25 } },
-  // Array form: see ColonyPanel energyOptions (stacked charts lost the
-  // formatter on updateOptions with an object y-axis).
-  yaxis: [{ labels: { formatter: (v) => v.toFixed(1) }, title: { text: 'CPU', style: { fontWeight: 600 } } }],
-  tooltip: { shared: true, y: { formatter: (v) => v.toFixed(3) } },
-}));
 
 // ── By phase ───────────────────────────────────────────────────────────────
 // The bot collects stats once every STATS_EVERY ticks (main.js STATS_INTERVAL),
@@ -261,12 +238,14 @@ const phaseRows = computed(() => {
 const phaseSeries = computed(() => [{ name: 'CPU', data: phaseRows.value.map((p) => +p.v.toFixed(3)) }]);
 const phaseOptions = stableOptions(() => base({
   chart: { type: 'bar' },
-  plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '62%', distributed: true } },
-  colors: phaseRows.value.map((_, i) => SERIES_COLORS[i % SERIES_COLORS.length]),
+  // One measure, one colour: a hue per bar would be colour by rank.
+  plotOptions: { bar: { horizontal: true, borderRadius: 3, borderRadiusApplication: 'end', barHeight: '62%', dataLabels: { position: 'top' } } },
+  colors: [PALETTE.indigo],
   legend: { show: false },
-  dataLabels: { enabled: true, formatter: (v) => v.toFixed(2), style: { fontSize: '11px', fontWeight: 700, colors: [chrome().ink] }, offsetX: 18 },
+  dataLabels: { enabled: true, formatter: (v) => v.toFixed(2), style: { fontSize: '11px', fontWeight: 500, colors: [chrome().ink] }, offsetX: 18 },
   xaxis: { type: 'category', categories: phaseRows.value.map((p) => p.name), labels: { formatter: (v) => Number(v).toFixed(1) } },
-  grid: { yaxis: { lines: { show: false } } },
+  // Horizontal bars: the value axis is x, so its lines are the ones to keep.
+  grid: { xaxis: { lines: { show: true } }, yaxis: { lines: { show: false } } },
   tooltip: { y: { formatter: (v) => `${v.toFixed(3)} CPU` } },
 }));
 </script>

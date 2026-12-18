@@ -1,5 +1,10 @@
-// ApexCharts defaults: Karla, no toolbar, quiet light grid. Every chart starts
-// from base() so they read as one system.
+// ApexCharts defaults: Inter, no toolbar, a solid hairline grid on the value
+// axis only. Every chart starts from base() so they read as one system.
+//
+// Colour: a single-measure chart is the accent. Several series take the
+// categorical slots below in fixed order (validated for colour-vision
+// deficiency, light and dark steps chosen separately). Status colours are
+// reserved for state and never used as a series.
 
 import { computed, ref } from 'vue';
 import { isDark } from './theme.js';
@@ -23,60 +28,82 @@ export function idOf(obj) {
   if (!_ids.has(obj)) _ids.set(obj, ++_nextId);
   return _ids.get(obj);
 }
-const EVENT_COLOR = { setting: '#6366f1', rebuild: '#0ea5e9', level: '#10b981' };
+// Event marks stay neutral: the label says what happened, not the colour.
+const EVENT_COLOR = { setting: '#71717a', rebuild: '#a1a1aa', level: '#a1a1aa' };
 const MAX_MARKS = 12;
 
-function eventAnnotations(c) {
-  const ev = chartEvents.value.slice(-MAX_MARKS);
+// Events close together share one mark: stacked vertical labels are
+// unreadable. The mark keeps the first label and counts the rest.
+const CLUSTER_MS = 45 * 60_000;
+function clustered(list) {
+  const out = [];
+  for (const e of [...list].sort((a, b) => a.ts - b.ts)) {
+    const last = out.at(-1);
+    if (last && e.ts - last.ts <= CLUSTER_MS) { last.more += 1; continue; }
+    out.push({ ...e, more: 0 });
+  }
+  return out;
+}
+
+function eventAnnotations(c, labels = true) {
+  const ev = clustered(chartEvents.value).slice(-MAX_MARKS);
   return ev.map((e) => ({
     x: e.ts,
     borderColor: EVENT_COLOR[e.kind] || '#94a3b8',
-    strokeDashArray: 3,
-    opacity: 0.6,
-    label: {
-      text: e.label.length > 26 ? `${e.label.slice(0, 25)}…` : e.label,
+    strokeDashArray: 0,
+    opacity: 0.5,
+    label: !labels ? { text: '' } : {
+      text: `${e.label.length > 26 ? `${e.label.slice(0, 25)}…` : e.label}${e.more ? ` +${e.more}` : ''}`,
       orientation: 'vertical',
       borderWidth: 0,
       offsetY: -4,
-      style: { background: 'transparent', color: c.fore, fontSize: '9px', fontWeight: 600, fontFamily: FONT },
+      style: { background: 'transparent', color: c.fore, fontSize: '9px', fontWeight: 500, fontFamily: FONT },
     },
   }));
 }
 
-export const FONT = "'Karla Variable', Karla, ui-sans-serif, system-ui, sans-serif";
+export const FONT = "'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif";
+export const MONO = "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace";
 
+// Categorical slots, light and dark steps (fixed order: never cycled, never
+// assigned by rank).
+const SERIES_LIGHT = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'];
+const SERIES_DARK = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#0ca30c', '#9085e9', '#e66767'];
+
+// Named colours the panels pick from. The old names stay so every panel keeps
+// working: indigo/sky/violet are the accent, the others are slots or states.
 export const PALETTE = {
-  indigo: '#4f46e5',
-  sky: '#0ea5e9',
+  indigo: '#2a78d6',
+  sky: '#2a78d6',
+  violet: '#2a78d6',
   emerald: '#10b981',
   amber: '#f59e0b',
-  rose: '#f43f5e',
-  violet: '#8b5cf6',
-  teal: '#14b8a6',
-  orange: '#f97316',
-  slate: '#64748b',
-  grid: '#eef0f4',
-  muted: '#94a3b8',
+  rose: '#e5484d',
+  teal: '#1baf7a',
+  orange: '#eb6834',
+  slate: '#71717a',
+  grid: '#efeff1',
+  muted: '#a1a1aa',
 };
 
 // Chart chrome by theme: axis text, grid lines, data-label ink. Read inside
 // option builders, so a theme switch rebuilds them.
 export function chrome() {
   return isDark.value
-    ? { fore: '#94a1b5', grid: '#1f2a3e', ink: '#d3dbe6', tooltip: 'dark' }
-    : { fore: PALETTE.slate, grid: PALETTE.grid, ink: '#334155', tooltip: 'light' };
+    ? { fore: '#8b8b94', grid: '#1f1f23', ink: '#e2e2e6', tooltip: 'dark' }
+    : { fore: PALETTE.slate, grid: PALETTE.grid, ink: '#27272a', tooltip: 'light' };
 }
 
 // State colours for gauges, matching the meters: the fill carries the state,
 // the track is a lighter step of the same ramp (in dark mode, the fill mixed
 // into the card surface, as tailwind.config.js does for the tints).
 const STATUS_RAMP = {
-  neutral: { fill: '#6366f1', light: '#e0e7ff' },
+  neutral: { fill: '#2a78d6', light: '#dbeafe' },
   good: { fill: '#10b981', light: '#d1fae5' },
   warning: { fill: '#f59e0b', light: '#fef3c7' },
   critical: { fill: '#f43f5e', light: '#ffe4e6' },
 };
-const DARK_SURFACE = '#111a2c';
+const DARK_SURFACE = '#111113';
 
 function mix(hex, base, a) {
   const p = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
@@ -90,10 +117,9 @@ export function statusColors(status) {
   return { fill: r.fill, track: isDark.value ? mix(r.fill, DARK_SURFACE, 0.2) : r.light };
 }
 
-export const SERIES_COLORS = [
-  PALETTE.indigo, PALETTE.sky, PALETTE.emerald, PALETTE.amber,
-  PALETTE.violet, PALETTE.rose, PALETTE.teal, PALETTE.orange, PALETTE.slate,
-];
+// The categorical slots for the current theme, then neutral grey for an
+// "Other" fold. Read when a chart is built (a theme switch rebuilds charts).
+export const seriesColors = () => [...(isDark.value ? SERIES_DARK : SERIES_LIGHT), '#a1a1aa'];
 
 function merge(target, source) {
   for (const [k, v] of Object.entries(source || {})) {
@@ -108,6 +134,9 @@ function merge(target, source) {
 
 export function base(overrides = {}) {
   const c = chrome();
+  // eventLabels: false keeps the event lines but drops their labels (small charts).
+  const { eventLabels = true, ...rest } = overrides;
+  overrides = rest;
   const out = merge({
     chart: {
       fontFamily: FONT,
@@ -125,16 +154,20 @@ export function base(overrides = {}) {
       },
       background: 'transparent',
     },
-    colors: SERIES_COLORS,
-    grid: { borderColor: c.grid, strokeDashArray: 3, padding: { left: 6, right: 6 } },
+    colors: seriesColors(),
+    // Value-axis lines only, solid hairlines; no vertical rules.
+    grid: { borderColor: c.grid, strokeDashArray: 0, xaxis: { lines: { show: false } }, yaxis: { lines: { show: true } }, padding: { left: 6, right: 6 } },
     dataLabels: { enabled: false },
-    stroke: { width: 2, curve: 'smooth' },
+    // Straight between samples: smoothing invents values and overshoots (a
+    // balance that moves in steps drawn as a wave, a dip below zero that never
+    // happened). Discrete series pass curve: 'stepline'.
+    stroke: { width: 2, curve: 'straight' },
     legend: {
       position: 'top',
       horizontalAlign: 'left',
       fontSize: '12px',
-      fontWeight: 600,
-      markers: { size: 5, shape: 'circle' },
+      fontWeight: 500,
+      markers: { size: 4, shape: 'circle' },
       itemMargin: { horizontal: 8 },
     },
     xaxis: {
@@ -145,13 +178,13 @@ export function base(overrides = {}) {
       tooltip: { enabled: false },
     },
     yaxis: { labels: { style: { fontSize: '11px' } } },
-    tooltip: { theme: c.tooltip, x: { format: 'dd MMM HH:mm' }, style: { fontFamily: FONT } },
+    tooltip: { theme: c.tooltip, x: { format: 'dd MMM HH:mm' }, style: { fontFamily: FONT, fontSize: '12px' } },
     fill: { opacity: 1 },
   }, overrides);
   // Time charts mark what happened (chartEvents), after their own annotations.
   if (out.xaxis?.type === 'datetime' && !out.chart?.sparkline?.enabled && chartEvents.value.length) {
     const own = out.annotations?.xaxis || [];
-    out.annotations = { ...(out.annotations || {}), xaxis: [...own, ...eventAnnotations(c)] };
+    out.annotations = { ...(out.annotations || {}), xaxis: [...own, ...eventAnnotations(c, eventLabels)] };
   }
   return out;
 }
@@ -159,9 +192,9 @@ export function base(overrides = {}) {
 export function sparkline(color) {
   return {
     chart: { type: 'area', sparkline: { enabled: true }, fontFamily: FONT, animations: { enabled: false } },
-    stroke: { width: 1.75, curve: 'smooth' },
+    stroke: { width: 1.5, curve: 'straight' },
     colors: [color],
-    fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.28, opacityTo: 0.02, stops: [0, 100] } },
+    fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.12, opacityTo: 0, stops: [0, 100] } },
     tooltip: { enabled: false },
   };
 }

@@ -6,27 +6,25 @@
       Every tick each upgrader notes what it did (bot lib.activity): <b>upgrading</b> (the upgrade landed),
       <b>waiting for energy</b> (at its spot, empty, the link or container empty too), <b>fetching energy</b>,
       <b>walking</b> to its spot, <b>getting boosted</b>, going to be <b>recycled</b>, or <b>travelling</b>.
-      The bar is the share of upgrader time on each. <b>No upgrader</b> is the share of the range with none at
-      all (between one dying and the next spawning). <b>Spawns busy</b> is the share of spawn time spent
+      The bar is the share of upgrader time on each. Where a room had <b>no upgrader</b> at all for part of the range (between one dying and the next spawning), the share shows beside its figure. <b>Spawns busy</b> is the share of spawn time spent
       spawning: near 100%, a room cannot spawn a replacement any sooner.
     </template>
 
-    <p v-if="!rows.length" class="py-6 text-center text-sm text-slate-400">The bot reports this from the ECO-45 deploy on.</p>
+    <p v-if="!rows.length" class="py-6 text-center text-[13px] text-slate-400">The bot reports this from the ECO-45 deploy on.</p>
     <div v-else class="-mx-1 overflow-x-auto px-1">
-      <table class="w-full min-w-[640px] text-sm">
-        <thead class="text-left text-[11px] uppercase tracking-wide text-slate-400">
+      <table class="w-full min-w-[640px] text-[13px]">
+        <thead class="text-left text-[12px] text-slate-500">
           <tr>
-            <th class="py-1.5 pr-3 font-bold">Room</th>
-            <th class="py-1.5 pr-3 text-right font-bold">Upgraders</th>
-            <th class="w-2/5 py-1.5 pr-3 font-bold">Upgrader time</th>
-            <th class="py-1.5 pr-3 text-right font-bold">Upgrading</th>
-            <th class="py-1.5 pr-3 text-right font-bold">No upgrader</th>
-            <th class="py-1.5 text-right font-bold">Spawns busy</th>
+            <th class="py-1.5 pr-3 font-normal">Room</th>
+            <th class="py-1.5 pr-3 text-right font-normal">Upgraders</th>
+            <th class="w-2/5 py-1.5 pr-3 font-normal">Upgrader time</th>
+            <th class="py-1.5 pr-3 text-right font-normal">Upgrading</th>
+            <th class="py-1.5 text-right font-normal">Spawns busy</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="r in rows" :key="r.name" class="cursor-pointer border-t border-slate-100 hover:bg-slate-50" @click="$emit('open', r.name)">
-            <td class="py-2 pr-3 font-bold text-slate-900">{{ r.name }} <span class="text-xs font-medium text-slate-400">RCL{{ r.rcl }}</span></td>
+          <tr v-for="r in rows" :key="r.name" class="cursor-pointer border-t border-slate-200 hover:bg-slate-50" @click="$emit('open', r.name)">
+            <td class="font-mono text-[12.5px] py-2 pr-3 font-medium text-slate-900">{{ r.name }} <span class="ml-1 font-mono text-[11px] font-normal text-slate-400">RCL{{ r.rcl }}</span></td>
             <td class="py-2 pr-3 text-right tabular-nums">{{ r.t ? r.t.upgraders.toFixed(1) : '—' }}</td>
             <td class="py-2 pr-3">
               <div v-if="r.t && r.t.shares.length" class="flex h-3 w-full gap-px overflow-hidden rounded bg-slate-100">
@@ -34,13 +32,12 @@
               </div>
               <span v-else class="text-xs text-slate-400">no upgraders</span>
             </td>
-            <td class="py-2 pr-3 text-right font-bold tabular-nums" :class="toneOf(r.t?.upgradeShare, 0.85, 0.6)">
-              {{ r.t?.upgradeShare !== null && r.t?.upgradeShare !== undefined ? `${Math.round(r.t.upgradeShare * 100)}%` : '—' }}
+            <td class="whitespace-nowrap py-2 pr-3 text-right tabular-nums">
+              <span class="font-medium" :class="toneOf(r.t?.upgradeShare, 0.85, 0.6)">{{ r.t?.upgradeShare !== null && r.t?.upgradeShare !== undefined ? `${Math.round(r.t.upgradeShare * 100)}%` : '—' }}</span>
+              <!-- Time with no upgrader at all: only where there was some (it is 0 almost everywhere). -->
+              <span v-if="r.t?.absent >= 0.03" class="ml-1.5 text-[12px]" :class="r.t.absent >= 0.1 ? 'text-rose-600' : 'text-amber-700'">none {{ Math.round(r.t.absent * 100) }}% of the time</span>
             </td>
-            <td class="py-2 pr-3 text-right tabular-nums" :class="r.t?.absent >= 0.1 ? 'font-bold text-rose-600' : r.t?.absent >= 0.03 ? 'text-amber-600' : 'text-slate-500'">
-              {{ r.t?.absent !== null && r.t?.absent !== undefined ? `${Math.round(r.t.absent * 100)}%` : '—' }}
-            </td>
-            <td class="py-2 text-right tabular-nums" :class="r.busy >= SPAWN_BUSY_HIGH ? 'font-bold text-amber-600' : 'text-slate-700'">
+            <td class="py-2 text-right tabular-nums" :class="r.busy >= SPAWN_BUSY_HIGH ? 'font-medium text-amber-600' : 'text-slate-700'">
               {{ r.busy !== null ? `${Math.round(r.busy * 100)}%` : '—' }}
             </td>
           </tr>

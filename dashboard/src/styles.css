@@ -8,36 +8,45 @@
   }
 
   body {
-    @apply bg-canvas font-sans text-slate-900 antialiased;
-    font-feature-settings: 'tnum' 0;
-    /* A faint wash of the accent at the top of the page. */
-    background-image: radial-gradient(1200px 400px at 50% -120px, rgb(var(--c-indigo-500) / 0.07), transparent 70%);
-    background-repeat: no-repeat;
+    @apply bg-canvas font-sans text-[14px] text-slate-900 antialiased;
+    /* Digits line up in every column, tile and axis. */
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1, 'cv11' 1, 'ss03' 1;
+    letter-spacing: -0.005em;
   }
 
-  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  /* IDs, ticks and timestamps. */
+  code, kbd, samp, .font-mono {
+    font-feature-settings: 'tnum' 1, 'zero' 1;
+    letter-spacing: 0;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--c-indigo-500) / 0.55);
+    outline-offset: 1px;
+  }
+
+  ::selection { background: rgb(var(--c-indigo-500) / 0.18); }
+
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { @apply rounded-full bg-slate-300; }
-  ::-webkit-scrollbar-thumb:hover { @apply bg-slate-400; }
+  ::-webkit-scrollbar-thumb { @apply rounded-full bg-slate-200; border: 3px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-thumb:hover { @apply bg-slate-300; }
 }
 
 @layer components {
+  /* An elevated surface: one tone up from the canvas and a 1px hairline.
+     No shadow: depth comes from tone, not blur. */
   .card {
-    @apply rounded-2xl border border-slate-200/70 bg-white;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -14px rgba(15, 23, 42, 0.10);
-  }
-  .dark .card {
-    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px -16px rgba(0, 0, 0, 0.6);
+    @apply rounded-xl border border-slate-200 bg-white;
   }
 
-  /* KPI cards: a quiet lift on hover. */
+  /* Clickable surfaces: the hairline darkens, nothing moves. */
   .card-lift {
-    transition: box-shadow 200ms ease, transform 200ms ease, border-color 200ms ease;
+    transition: border-color 120ms ease, background-color 120ms ease;
   }
   .card-lift:hover {
-    @apply border-slate-300/70;
-    transform: translateY(-1px);
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 24px -12px rgba(15, 23, 42, 0.14);
+    @apply border-slate-300;
   }
 
   /* Scrollable without a visible bar (the view tabs on a narrow screen). */
@@ -49,16 +58,64 @@
   }
 
   .badge {
-    @apply inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-bold;
+    @apply inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold;
+  }
+
+  /* Small all-caps section label. */
+  .eyebrow {
+    @apply text-[11px] font-medium uppercase tracking-[0.06em] text-slate-500;
+  }
+
+  /* Buttons: one primary per screen, the rest quiet. */
+  .btn {
+    @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-slate-900 text-white hover:bg-slate-800;
+  }
+  .btn-ghost {
+    @apply btn text-slate-600 hover:bg-slate-100 hover:text-slate-900;
+  }
+  .btn-outline {
+    @apply btn border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:text-slate-900;
+  }
+  .btn-icon {
+    @apply inline-flex size-8 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900;
+  }
+
+  /* What floats over the page (menus, popovers, confirm panels): in dark
+     mode a shadow does not show on black, so it is a tone up instead, with a
+     firmer hairline. */
+  .overlay {
+    @apply border border-slate-200 bg-white shadow-lg;
+  }
+  .dark .overlay {
+    @apply border-slate-300 bg-slate-50;
+  }
+
+  /* Loading placeholder. */
+  .skeleton {
+    @apply rounded-md bg-slate-100;
+    background-image: linear-gradient(90deg, transparent 0, rgb(var(--c-slate-200) / 0.6) 50%, transparent 100%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
   }
 }
 
-/* ApexCharts: match the app's type and quiet the tooltip chrome. */
+@keyframes shimmer {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+
+/* ApexCharts: the app's type, a hairline tooltip, no chrome. */
 .apexcharts-tooltip {
-  @apply rounded-lg border border-slate-200 shadow-lg !important;
+  @apply rounded-lg border border-slate-200 bg-white text-slate-900 shadow-lg !important;
 }
 .apexcharts-tooltip-title {
-  @apply border-b border-slate-100 bg-slate-50 font-bold !important;
+  @apply border-b border-slate-200 bg-slate-50 font-medium text-slate-500 !important;
+}
+.apexcharts-tooltip-text-y-value {
+  @apply font-semibold !important;
 }
 
 /* ── Motion ──────────────────────────────────────────────────────────────── */
@@ -119,17 +176,18 @@
   .fade-enter-active, .fade-leave-active,
   .tick-enter-active, .tick-leave-active { transition: none; }
   .rise { animation: none; }
-  .card-lift, .card-lift:hover { transition: none; transform: none; }
+  .card-lift { transition: none; }
+  .skeleton { animation: none; }
 }
 
-/* Keyboard hints in the footer. */
+/* Keyboard hints. */
 .kbd {
-  @apply inline-flex min-w-[1.25rem] items-center justify-center rounded border border-slate-300 bg-white px-1 font-sans text-[10px] font-bold text-slate-500;
+  @apply inline-flex h-[18px] min-w-[18px] items-center justify-center rounded border border-slate-200 bg-slate-50 px-1 font-mono text-[10px] font-medium leading-none text-slate-500;
 }
 
 /* A section jumped to lands under the header and the section bar. */
 .fold {
-  scroll-margin-top: calc(var(--header-h, 97px) + 56px);
+  scroll-margin-top: calc(var(--header-h, 97px) + 52px);
 }
 
 /* Gauge arcs fill in, and move when the value changes. */
@@ -138,4 +196,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .gauge-fill { transition: none; }
+}
+
+/* ApexCharts tooltips are overlays too. */
+.dark .apexcharts-tooltip {
+  @apply border-slate-300 bg-slate-50 !important;
 }

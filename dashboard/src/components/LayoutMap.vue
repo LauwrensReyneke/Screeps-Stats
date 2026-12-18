@@ -42,9 +42,9 @@
     <!-- The tile under the cursor: a fixed line, so it stays in view however the map is scrolled. -->
     <p class="mt-2 min-h-[2.25rem] rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] leading-snug text-slate-600" aria-live="polite">
       <template v-if="tile">
-        <span class="font-bold text-slate-900">({{ tile.x }}, {{ tile.y }}) {{ tile.terrain }}</span>
+        <span class="font-medium text-slate-900">({{ tile.x }}, {{ tile.y }}) {{ tile.terrain }}</span>
         · now: {{ tile.now || 'empty' }}<template v-if="plan"> · plan: {{ tile.plan || 'nothing' }}</template>
-        <span v-if="tile.action" class="ml-1 font-bold" :class="tile.actionClass">· {{ tile.action }}</span>
+        <span v-if="tile.action" class="ml-1 font-medium" :class="tile.actionClass">· {{ tile.action }}</span>
       </template>
       <span v-else class="text-slate-400">Point at a tile to see what stands there now, what the plan puts there, and what the rebuild does with it.</span>
     </p>

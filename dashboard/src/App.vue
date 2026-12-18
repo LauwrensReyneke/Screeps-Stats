@@ -21,32 +21,37 @@
 
     <!-- Keyed by theme: charts take their colours when built, so a theme
          switch rebuilds them. -->
-    <main :key="isDark ? 'dark' : 'light'" class="mx-auto flex w-full max-w-[1400px] flex-col gap-5 px-4 py-6 sm:px-6">
-      <!-- loading -->
+    <main :key="isDark ? 'dark' : 'light'" class="mx-auto flex w-full max-w-[1400px] flex-col gap-5 px-4 py-8 sm:px-8">
+      <!-- Loading: the Overview's shape, so nothing jumps when data lands. -->
       <template v-if="!data && status === 'loading'">
-        <div class="card h-40 animate-pulse"></div>
-        <div class="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-          <div v-for="i in 6" :key="i" class="card h-36 animate-pulse"></div>
+        <div class="flex flex-col gap-2"><div class="skeleton h-6 w-64"></div><div class="skeleton h-4 w-96 max-w-full"></div></div>
+        <div class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 lg:grid-cols-4">
+          <div v-for="i in 4" :key="i" class="flex flex-col gap-3 bg-white p-5"><div class="skeleton h-3 w-20"></div><div class="skeleton h-7 w-28"></div><div class="skeleton h-3 w-32"></div></div>
         </div>
-        <div class="grid gap-5 xl:grid-cols-2"><div class="card h-80 animate-pulse"></div><div class="card h-80 animate-pulse"></div></div>
+        <div class="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+          <FocusChart :metrics="[]" loading />
+          <AttentionQueue loading />
+        </div>
+        <RoomsOverview loading />
       </template>
 
-      <!-- error with nothing to show -->
-      <div v-else-if="!data" class="card px-6 py-16 text-center">
-        <font-awesome-icon :icon="faPlugCircleXmark" class="text-4xl text-rose-400" />
-        <p class="mt-3 text-lg font-bold text-slate-900">Can't reach the stats API</p>
-        <p class="mt-1 text-sm text-slate-500">{{ errorMessage }}</p>
-        <button type="button" class="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-snow hover:bg-indigo-700" @click="refreshAll">Try again</button>
+      <!-- Error with nothing to show. -->
+      <div v-else-if="!data" class="card flex flex-col items-center px-6 py-20 text-center">
+        <font-awesome-icon class="text-[20px] text-slate-400" />
+        <p class="mt-3 text-[15px] font-medium text-slate-900">Can't reach the stats API</p>
+        <p class="mt-1 max-w-md font-mono text-[12px] text-slate-500">{{ errorMessage }}</p>
+        <button type="button" class="btn-primary mt-5" @click="refreshAll">Try again</button>
       </div>
 
       <template v-else>
-        <div v-if="status === 'stale'" class="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
-          <font-awesome-icon :icon="faClockRotateLeft" /> Showing the last good snapshot — {{ errorMessage }}
+        <div v-if="status === 'stale'" role="status" class="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-[13px] text-amber-800">
+          <font-awesome-icon class="text-[11px]" /> Showing the last good snapshot: <span class="font-mono text-[12px]">{{ errorMessage }}</span>
+          <button type="button" class="ml-auto text-[12px] font-medium underline-offset-2 hover:underline" @click="refreshAll">Retry</button>
         </div>
 
         <div v-if="view !== 'overview'" class="rise">
-          <h2 class="text-xl font-extrabold tracking-tight text-slate-900">{{ currentView.title }}</h2>
-          <p class="mt-0.5 text-sm text-slate-500">{{ currentView.blurb }}</p>
+          <h1 class="text-[22px] font-semibold tracking-[-0.02em] text-slate-900">{{ currentView.title }}</h1>
+          <p class="mt-1 max-w-3xl text-[13px] text-slate-500">{{ currentView.blurb }}</p>
         </div>
 
         <!-- Each detail view leads with its answer: a sentence and its headline
@@ -58,45 +63,70 @@
              The verdict first, then the vital signs (each one a way into its
              view), then every room and what holds GCL back. -->
         <template v-if="view === 'overview'">
-          <AlertsPanel class="rise" :alerts="alerts" @open-room="openRoom" @go="go" />
-
-          <section class="rise grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" style="animation-delay: 30ms">
-            <VitalTile v-for="v in vitals" :key="v.label" v-bind="v" @go="go(v.to)" />
+          <!-- 1. The answer: does anything need me? -->
+          <section class="rise flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+            <div class="min-w-0">
+              <h1 class="flex items-center gap-2.5 text-[22px] font-semibold tracking-[-0.02em] text-slate-900">
+                {{ verdict.headline }}
+                <StatusPill v-if="verdict.level !== 'good'" :level="verdict.level" />
+              </h1>
+              <p class="mt-1 text-[13px] text-slate-500">{{ verdict.detail }}</p>
+            </div>
+            <p class="font-mono text-[11px] text-slate-400">
+              tick {{ fmtInt(data.tick || 0) }}<span v-if="lastUpdated"> · {{ fmtTime(lastUpdated) }}</span>
+            </p>
           </section>
 
-          <ForecastStrip class="rise" style="animation-delay: 45ms" :items="forecastList" @open-room="openRoom" @go="go" />
-          <ChangesStrip class="rise" style="animation-delay: 50ms" :changes="changeList" :unusual="unusualList" :since="seenPrev?.ts || null"
-            @seen="markSeen" @open-room="openRoom" @go="go" />
-          <WeekCompare class="rise" style="animation-delay: 55ms" :compare="compareData" />
-
-          <AreaCards class="rise" style="animation-delay: 60ms" :cards="areaCards" @go="goTo" />
-
-          <section class="rise grid items-start gap-5 xl:grid-cols-[2fr_1fr]" style="animation-delay: 90ms">
-            <RoomGrid :rooms="rooms" :roomSeries="roomSeries" :flags="roomFlags" @open="openRoom" @all="go('rooms')" />
-            <LimitingPanel :data="{ ...data, rooms }" @go="go" />
+          <!-- 2. Four decision metrics; one selected drives the chart. -->
+          <section class="rise grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 sm:grid-cols-2 xl:grid-cols-4" style="animation-delay: 30ms" aria-label="Key metrics">
+            <KpiCard v-for="k in kpis" :key="k.key" v-bind="k" :selected="focusKey === k.key" @select="focusKey = k.key" @go="go(k.to)" />
           </section>
+
+          <!-- 3. The workspace: the focal chart beside the action queue. -->
+          <section class="rise grid grid-cols-1 items-stretch gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]" style="animation-delay: 60ms">
+            <FocusChart v-model="focusKey" :metrics="focusMetrics" :rangeLabel="rangeLabel" :rangeKey="loadedRange || ''" :loading="!loadedRange" />
+            <AttentionQueue :items="queueItems" @act="actOn" />
+          </section>
+
+          <RoomsOverview class="rise" style="animation-delay: 90ms" :rooms="rooms" :roomSeries="roomSeries" :flags="roomFlags" @open="openRoom" @all="go('rooms')" />
+
+          <!-- 4. Context, on demand. -->
+          <section class="rise grid grid-cols-1 items-start gap-5 xl:grid-cols-2" style="animation-delay: 120ms">
+            <Fold id="ov-limits" title="What limits GCL" :summary="limitSummary">
+              <LimitingPanel :data="{ ...data, rooms }" @go="go" />
+            </Fold>
+            <Fold id="ov-forecast" title="Coming up" :summary="forecastSummary">
+              <ForecastStrip :items="forecastList" @open-room="openRoom" @go="go" />
+            </Fold>
+          </section>
+          <Fold v-if="changeList.length || unusualList.length" id="ov-changes" class="rise" title="What moved" :summary="changesSummary" folded>
+            <ChangesStrip :changes="changeList" :unusual="unusualList" :since="seenPrev?.ts || null" @seen="markSeen" @open-room="openRoom" @go="go" />
+          </Fold>
+          <Fold v-if="compareData" id="ov-week" class="rise" title="This week vs last" folded>
+            <WeekCompare :compare="compareData" />
+          </Fold>
         </template>
 
         <!-- ── Rooms: every room, sortable ───────────────────────────────── -->
         <template v-else-if="view === 'rooms'">
           <RoomHighlights id="sec-highlights" class="fold rise" style="animation-delay: 25ms" :rooms="rooms" :roomSeries="roomSeries" :rangeLabel="rangeLabel" @open="openRoom" />
-          <Fold id="sec-worldmap" title="Map" :icon="faMap" class="rise" style="animation-delay: 28ms">
+          <Fold id="sec-worldmap" title="Map" class="rise" style="animation-delay: 28ms">
             <RoomMap :rooms="rooms" :roomSeries="roomSeries" :remote="data.global?.remote || {}" :expansion="data.global?.expansion || null" @open="openRoom" />
           </Fold>
-          <Fold id="sec-upgraders" title="Spawns and upgraders" :icon="faAnglesUp" :summary="foldSummary.upgraders" class="rise" style="animation-delay: 29ms">
+          <Fold id="sec-upgraders" title="Spawns and upgraders" :summary="foldSummary.upgraders" class="rise" style="animation-delay: 29ms">
             <UpgraderPanel :rooms="rooms" :roomSeries="roomSeries" :rangeLabel="rangeLabel" @open="openRoom" />
           </Fold>
-          <Fold id="sec-value" title="Value per room" :icon="faScaleUnbalanced" :summary="foldSummary.value" class="rise" style="animation-delay: 29ms">
+          <Fold id="sec-value" title="Value per room" :summary="foldSummary.value" class="rise" style="animation-delay: 29ms">
             <RoomValue :rooms="rooms" :roomSeries="roomSeries" :ledger="data.global?.energy?.rooms || {}" :rangeLabel="rangeLabel" @open="openRoom" />
           </Fold>
-          <Fold id="sec-matrix" title="Room health matrix" :icon="faTableCells" class="rise" style="animation-delay: 30ms">
+          <Fold id="sec-matrix" title="Room health matrix" class="rise" style="animation-delay: 30ms">
             <RoomMatrix :rooms="rooms" :roomSeries="roomSeries" :ledger="data.global?.energy?.rooms || {}" @open="openRoom" />
           </Fold>
-          <Fold id="sec-timeline" title="Rooms over time" :icon="faChartArea" class="rise" style="animation-delay: 60ms">
+          <Fold id="sec-timeline" title="Rooms over time" class="rise" style="animation-delay: 60ms">
             <RoomTimeline :key="`timeline-${loadedRange}`" :rooms="rooms" :roomSeries="roomSeries" @open="openRoom" />
           </Fold>
-          <Fold id="sec-table" title="Every room" :icon="faTableCells" class="rise" style="animation-delay: 90ms">
-            <RoomsTable :rooms="rooms" :roomSeries="roomSeries" @open="openRoom" />
+          <Fold id="sec-table" title="Every room" class="rise" style="animation-delay: 90ms">
+            <RoomsOverview detailed title="Every room" :rooms="rooms" :roomSeries="roomSeries" :flags="roomFlags" @open="openRoom" />
           </Fold>
         </template>
 
@@ -107,43 +137,43 @@
              on screen, so the remount comes with the new data, not before it.
              Refreshes still update in place. -->
         <template v-else-if="view === 'growth'">
-          <Fold id="sec-gcl" title="GCL push" :icon="faArrowUpRightDots" class="rise" style="animation-delay: 30ms">
+          <Fold id="sec-gcl" title="GCL push" class="rise" style="animation-delay: 30ms">
             <GclPanel :key="`gcl-${loadedRange}`" :history="history" :roomSeries="roomSeries" :rooms="rooms" :boostStatus="data.global?.market?.boostBuyStatus || null" :chem="data.global?.chem || null" :gclExport="data.global?.gclExport || []" />
           </Fold>
-          <Fold id="sec-chem" title="Boost chemistry" :icon="faFlask" :summary="foldSummary.chem" class="rise" style="animation-delay: 60ms">
+          <Fold id="sec-chem" title="Boost chemistry" :summary="foldSummary.chem" class="rise" style="animation-delay: 60ms">
             <ChemPanel :key="`chem-${loadedRange}`" :chem="data.global?.chem || null" :rooms="rooms" :tickMs="tickMs" :tick="data.tick || 0" :history="history" />
           </Fold>
-          <Fold id="sec-power" title="Power" :icon="faBolt" :summary="foldSummary.power" folded class="rise" style="animation-delay: 90ms">
+          <Fold id="sec-power" title="Power" :summary="foldSummary.power" folded class="rise" style="animation-delay: 90ms">
             <PowerPanel :power="data.global?.power || null" />
           </Fold>
-          <Fold id="sec-colonies" title="Colonisation" :icon="faFlag" :summary="foldSummary.colonies" folded class="rise" style="animation-delay: 120ms">
+          <Fold id="sec-colonies" title="Colonisation" :summary="foldSummary.colonies" folded class="rise" style="animation-delay: 120ms">
             <ColonisationPanel :expansion="data.global?.expansion || null" :tick="data.tick || 0" :tickMs="tickMs" />
           </Fold>
         </template>
 
         <!-- ── Economy: where the energy comes from and goes ─────────────── -->
         <template v-else-if="view === 'economy'">
-          <Fold id="sec-energy" title="Where the energy goes" :icon="faBolt" class="rise" style="animation-delay: 30ms">
+          <Fold id="sec-energy" title="Where the energy goes" class="rise" style="animation-delay: 30ms">
             <EnergyPanel :energy="data.global?.energy || null" />
           </Fold>
-          <Fold id="sec-credits" title="Where the credits go" :icon="faCoins" :summary="foldSummary.credits" class="rise" style="animation-delay: 40ms">
+          <Fold id="sec-credits" title="Where the credits go" :summary="foldSummary.credits" class="rise" style="animation-delay: 40ms">
             <CreditsPanel :flow="data.global?.creditFlow || null" :tickMs="tickMs" @setting="(k) => goTo('controls', `set-${k}`)" />
           </Fold>
-          <Fold id="sec-minerals" title="Minerals" :icon="faGem" :summary="foldSummary.minerals" class="rise" style="animation-delay: 50ms">
+          <Fold id="sec-minerals" title="Minerals" :summary="foldSummary.minerals" class="rise" style="animation-delay: 50ms">
             <MineralsPanel :rooms="rooms" :flow="data.global?.creditFlow || null" :tickMs="tickMs" @open="openRoom" />
           </Fold>
-          <Fold id="sec-policy" title="Room policy" :icon="faTableCells" class="rise" style="animation-delay: 60ms">
+          <Fold id="sec-policy" title="Room policy" class="rise" style="animation-delay: 60ms">
             <PolicyTimeline :key="`policy-${loadedRange}`" :roomSeries="roomSeries" :ownedRooms="ownedRooms.map((r) => r.name)" />
           </Fold>
-          <section :key="`econ-${loadedRange}`" class="rise grid items-start gap-5 xl:grid-cols-2" style="animation-delay: 90ms">
-            <Fold id="sec-buffers" title="Buffers" :icon="faBatteryHalf">
+          <section :key="`econ-${loadedRange}`" class="rise grid grid-cols-1 items-start gap-5 xl:grid-cols-2" style="animation-delay: 90ms">
+            <Fold id="sec-buffers" title="Buffers">
               <RoomBuffers :rooms="rooms" @open="openRoom" />
             </Fold>
             <div class="flex flex-col gap-5">
-              <Fold id="sec-remote" title="Remote mining" :icon="faRoute" :summary="foldSummary.remote" :folded="!remoteActive">
+              <Fold id="sec-remote" title="Remote mining" :summary="foldSummary.remote" :folded="!remoteActive">
                 <RemotePanel :remote="data.global?.remote || {}" :cpu="data.cpu || null" />
               </Fold>
-              <Fold id="sec-colony" title="Colony over time" :icon="faChartArea">
+              <Fold id="sec-colony" title="Colony over time">
                 <ColonyPanel :history="history" :roomSeries="roomSeries" :ownedRooms="ownedRooms.map((r) => r.name)" />
               </Fold>
             </div>
@@ -163,32 +193,35 @@
 
         <!-- ── Layout: plans, rebuild stages and costs ───────────────────── -->
         <template v-else-if="view === 'layout'">
-          <ErrorBoundary><MigrationTracker class="rise" style="animation-delay: 30ms" :report="migration" @open="(n) => (layoutFocus = { name: n })" /></ErrorBoundary>
-          <ErrorBoundary><LayoutView class="rise" style="animation-delay: 60ms" :rooms="rooms" :layout="data.global?.layout || null" :focus="layoutFocus" @refresh="fetchStats(true)" /></ErrorBoundary>
+          <ErrorBoundary><MigrationTracker class="rise" style="animation-delay: 30ms" :report="migration" :allControl="layoutViewRef?.allControl || null" @toggle-all="layoutViewRef?.toggleAll()" @open="(n) => (layoutFocus = { name: n })" /></ErrorBoundary>
+          <ErrorBoundary><LayoutView ref="layoutViewRef" class="rise" style="animation-delay: 60ms" :rooms="rooms" :layout="data.global?.layout || null" :focus="layoutFocus" @refresh="fetchStats(true)" /></ErrorBoundary>
         </template>
 
         <!-- ── Systems: CPU and memory ───────────────────────────────────── -->
         <template v-else>
           <SystemsHighlights id="sec-sysover" class="fold rise" style="animation-delay: 25ms" :data="{ ...data, rooms }" :history="history" :rangeLabel="rangeLabel" @open="openRoom" @section="(id) => goTo('systems', id)" />
-          <Fold id="sec-cpu" title="CPU" :icon="faMicrochip" class="rise" style="animation-delay: 30ms">
+          <Fold id="sec-cpu" title="CPU" class="rise" style="animation-delay: 30ms">
             <CpuPanel :key="`cpu-${loadedRange}`" :history="history" :data="data" />
           </Fold>
-          <Fold id="sec-cpumap" title="Where CPU went, over time" :icon="faFire" class="rise" style="animation-delay: 40ms">
-            <CpuHeatmap :key="`cpumap-${loadedRange}`" :history="history" />
+          <Fold id="sec-cpumap" title="Where CPU went, over time" class="rise" style="animation-delay: 40ms">
+            <CpuOverTime :key="`cpumap-${loadedRange}`" :history="history" :target="cpuTarget" />
           </Fold>
-          <Fold id="sec-intents" title="Intents and logic by role" :icon="faCodeBranch" class="rise" style="animation-delay: 45ms">
+          <Fold id="sec-intents" title="Intents and logic by role" class="rise" style="animation-delay: 45ms">
             <IntentsPanel :profile="data.global?.profile || null" />
           </Fold>
-          <Fold id="sec-memory" title="Memory" :icon="faMemory" :summary="foldSummary.memory" folded class="rise" style="animation-delay: 50ms">
+          <Fold id="sec-memory" title="Memory" :summary="foldSummary.memory" folded class="rise" style="animation-delay: 50ms">
             <MemoryPanel :memory="data.global?.memory || null" :overhead="data.cpu?.overhead ?? null" :tick="data.tick || 0" />
           </Fold>
         </template>
 
-        <p class="pb-2 text-center text-xs text-slate-400">
-          {{ history.length }} points over {{ rangeLabel }}<span v-if="bucketMs"> · one point per {{ fmtDuration(bucketMs) }}</span>
-          <span v-if="data.memoryBytes"> · Memory {{ fmtBytes(data.memoryBytes) }}</span>
-          <span class="hidden sm:inline"> · keys: <kbd class="kbd">1</kbd>–<kbd class="kbd">{{ VIEWS.length }}</kbd> views, <kbd class="kbd">R</kbd> refresh</span>
-        </p>
+        <footer class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4 text-[12px] text-slate-400">
+          <span>
+            {{ history.length }} points over {{ rangeLabel }}<span v-if="bucketMs"> · one per {{ fmtDuration(bucketMs) }}</span><span v-if="data.memoryBytes"> · Memory {{ fmtBytes(data.memoryBytes) }}</span>
+          </span>
+          <span class="hidden items-center gap-1.5 sm:inline-flex">
+            <kbd class="kbd">⌘K</kbd> search <kbd class="kbd ml-2">1</kbd>–<kbd class="kbd">{{ VIEWS.length }}</kbd> views <kbd class="kbd ml-2">R</kbd> refresh
+          </span>
+        </footer>
       </template>
     </main>
 
@@ -201,29 +234,28 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
-  faMicrochip, faFire, faArrowUpRightDots, faLayerGroup, faBolt, faCoins, faPlugCircleXmark, faClockRotateLeft,
-  faFlask, faFlag, faTableCells, faBatteryHalf, faRoute, faChartArea, faMemory, faBucket, faUsers, faArrowTrendUp,
-  faSliders, faRulerCombined, faHouse, faDoorOpen, faRotateRight, faClock, faToggleOn,
-  faMap, faAnglesUp, faGem, faCodeBranch, faScaleUnbalanced,
+  faMicrochip, faFire, faBolt, faTableCells, faArrowTrendUp, faSliders, faRulerCombined, faHouse, faDoorOpen,
+  faRotateRight, faClock, faToggleOn,
+  faPlugCircleXmark, faClockRotateLeft,
 } from '@fortawesome/free-solid-svg-icons';
 import AppHeader from './components/AppHeader.vue';
-import VitalTile from './components/VitalTile.vue';
-import RoomGrid from './components/RoomGrid.vue';
+import KpiCard from './components/KpiCard.vue';
+import FocusChart from './components/FocusChart.vue';
+import AttentionQueue from './components/AttentionQueue.vue';
+import RoomsOverview from './components/RoomsOverview.vue';
+import StatusPill from './components/StatusPill.vue';
 import WasteView from './components/WasteView.vue';
 import RoomMatrix from './components/RoomMatrix.vue';
 import RoomTimeline from './components/RoomTimeline.vue';
-import CpuHeatmap from './components/CpuHeatmap.vue';
+import CpuOverTime from './components/CpuOverTime.vue';
 import MigrationTracker from './components/MigrationTracker.vue';
 import ControlsView from './components/ControlsView.vue';
-import AreaCards from './components/AreaCards.vue';
 import RoomHighlights from './components/RoomHighlights.vue';
 import ForecastStrip from './components/ForecastStrip.vue';
 import ChangesStrip from './components/ChangesStrip.vue';
 import CommandPalette from './components/CommandPalette.vue';
-import AlertsPanel from './components/AlertsPanel.vue';
 import CpuPanel from './components/CpuPanel.vue';
 import ColonyPanel from './components/ColonyPanel.vue';
-import RoomsTable from './components/RoomsTable.vue';
 import RoomDrawer from './components/RoomDrawer.vue';
 import GclPanel from './components/GclPanel.vue';
 import RemotePanel from './components/RemotePanel.vue';
@@ -254,7 +286,7 @@ import { creditReport, mineralRows } from './lib/credits.js';
 import { upgraderTime, spawnBusy } from './lib/activity.js';
 import { notifySupported, notifyPermission, askPermission, newCritical, show as showNotification } from './lib/notify.js';
 import { isDark } from './lib/theme.js';
-import { fmtInt, fmtCompact, fmtDuration, fmtBytes, fmtSigned } from './lib/format.js';
+import { fmtInt, fmtCompact, fmtDuration, fmtBytes, fmtSigned, fmtTime } from './lib/format.js';
 import { buildAlerts, currentEta, etaTrend, msPerTick, trueCpu, creditBurn, limitingFactors, storedEnergy, upgradeStats, upgradeGapAlerts, CREDIT_FLOOR } from './lib/derive.js';
 import { roomHealth, worst } from './lib/health.js';
 import { wasteReport } from './lib/waste.js';
@@ -502,7 +534,6 @@ function gaugesFor(v) {
   const owned = ownedRooms.value;
   if (v === 'economy') {
     const e = d.global?.energy?.total;
-    const short = owned.filter((r) => r.policy === 'deficit' || r.policy === 'bootstrap').length;
     const out = [];
     if (e && e.in > 0) {
       out.push({
@@ -510,11 +541,8 @@ function gaugesFor(v) {
         caption: `${Math.round(e.upgrade)} of ${Math.round(e.in)} a tick`, status: shareStatus(e.upgrade / e.in, 0.6, 0.45),
       });
     }
-    out.push({
-      label: 'Rooms with a buffer', value: owned.length - short, max: Math.max(1, owned.length),
-      display: `${owned.length - short} / ${owned.length}`, caption: `${short} in deficit or bootstrap`,
-      status: short >= 5 ? 'critical' : short >= 2 ? 'warning' : 'good',
-    });
+    // Rooms with a buffer: almost always all of them, so not a tile; the summary
+    // line names any room in deficit or bootstrap.
     if (e && e.in > 0) {
       const share = e.spawn / e.in;
       out.push({
@@ -546,12 +574,8 @@ function gaugesFor(v) {
 }
 
 // Gauges as tiles: the ratio's figure, its caption, its state and a bar.
-const GAUGE_ICONS = {
-  'Energy to controllers': faArrowTrendUp, 'Rooms with a buffer': faBatteryHalf, 'Spent on spawning': faUsers,
-  CPU: faMicrochip, Bucket: faBucket, 'CPU per creep': faUsers,
-};
 const gaugeTilesFor = (v) => gaugesFor(v).map((g) => ({
-  label: g.label, icon: GAUGE_ICONS[g.label] || faChartArea, value: g.display, sub: g.caption, status: g.status,
+  label: g.label, value: g.display, sub: g.caption, status: g.status,
   meter: { value: g.value, max: g.max, status: g.status }, gauge: true,
 }));
 
@@ -588,22 +612,21 @@ const roomsTiles = computed(() => {
   const readyStatus = ready >= n - 1 ? 'good' : ready >= n - 3 ? 'warning' : 'critical';
   return [
     {
-      label: 'Healthy', icon: faTableCells, gauge: true, status: healthStatus, value: `${healthy} / ${n}`,
+      gauge: true, label: 'Healthy', status: healthStatus, value: `${healthy} / ${n}`,
       sub: firstIssue ? `${firstIssue.r.name}: ${firstIssue.h.reasons[0].text}` : 'nothing flagged',
       meter: { value: healthy, max: n, status: healthStatus },
     },
     {
-      label: 'Banked', icon: faBatteryHalf, status: falling > n / 2 ? 'warning' : 'neutral', value: fmtCompact(bank),
+      label: 'Banked', status: falling > n / 2 ? 'warning' : 'neutral', value: fmtCompact(bank),
       sub: `${fmtSigned(net)} over ${range.value} · ${plural(falling, 'room')} falling`,
-      spark: roomsSum((p) => (p.storage_energy || 0) + (p.terminal_energy || 0)),
     },
     {
-      label: 'Upgrading at the cap', icon: faArrowTrendUp, gauge: true, status: capStatus, value: `${atCap} / ${rcl8.length}`,
+      gauge: true, label: 'Upgrading at the cap', status: capStatus, value: `${atCap} / ${rcl8.length}`,
       sub: under.length ? `lowest: ${under.slice(0, 3).map((r) => `${r.name} ${held(r).toFixed(0)}`).join(', ')}` : 'every RCL8 room at 15',
       meter: { value: atCap, max: Math.max(1, rcl8.length), status: capStatus },
     },
     {
-      label: 'Spawns ready', icon: faUsers, gauge: true, status: readyStatus, value: `${ready} / ${n}`,
+      gauge: true, label: 'Spawns ready', status: readyStatus, value: `${ready} / ${n}`,
       sub: low.length ? `lowest: ${low.slice(0, 3).map((r) => `${r.name} ${Math.round((r.energy / r.energyCapacity) * 100)}%`).join(', ')}` : 'every room 70% or more',
       meter: { value: ready, max: n, status: readyStatus },
     },
@@ -628,24 +651,22 @@ const growthTiles = computed(() => {
   const stockStatus = stock / target >= 0.66 ? 'good' : stock / target >= 0.33 ? 'warning' : 'critical';
   return [
     {
-      label: `To GCL ${(g.level || 0) + 1}`, icon: faArrowUpRightDots, gauge: true, status: 'neutral',
+      gauge: true, label: `To GCL ${(g.level || 0) + 1}`, status: 'neutral',
       value: `${g.progressTotal ? ((g.progress / g.progressTotal) * 100).toFixed(1) : 0}%`,
       sub: eta?.msLeft ? `${fmtDuration(eta.msLeft)} to go` : `${fmtCompact(g.progress || 0)} of ${fmtCompact(g.progressTotal || 0)}`,
       meter: { value: g.progress || 0, max: g.progressTotal || 1, status: 'neutral' },
     },
     {
-      label: 'GCL an hour', icon: faArrowTrendUp, status: 'neutral',
+      label: 'GCL an hour', status: 'neutral',
       value: eta?.perHour ? fmtCompact(eta.perHour) : '—', sub: 'controller progress, recent rate',
-      // The rolling rate the ETA uses: point-to-point steps are lumpy.
-      spark: etaTrend(history.value.filter((r) => r.gcl_progress_total > 0), { progress: 'gcl_progress', total: 'gcl_progress_total', level: 'gcl_level' }).perHour.map(([, v]) => v),
     },
     {
-      label: 'Upgraders boosted', icon: faFlask, gauge: true, status: boostStatus,
+      gauge: true, label: 'Upgraders boosted', status: boostStatus,
       value: `${Math.round(share * 100)}%`, sub: `${boosted} of ${work} WORK`,
       meter: { value: boosted, max: Math.max(1, work), status: boostStatus, markers: [{ at: work * 0.5, label: 'half boosted' }] },
     },
     ...(chem ? [{
-      label: 'Boost stock', icon: faFlask, gauge: true, status: stockStatus,
+      gauge: true, label: 'Boost stock', status: stockStatus,
       value: fmtCompact(stock), sub: `of ${fmtCompact(target)} · GH2O ${fmtCompact(chem.stock?.GH2O || 0)}`,
       meter: { value: stock, max: target, status: stockStatus },
     }] : []),
@@ -702,14 +723,16 @@ function summaryFor(v) {
   }
   if (v === 'economy') {
     const e = energyTotal.value;
-    const short = ownedRooms.value.filter((r) => r.policy === 'deficit' || r.policy === 'bootstrap').length;
+    const shortRooms = ownedRooms.value.filter((r) => r.policy === 'deficit' || r.policy === 'bootstrap').map((r) => r.name);
+    const short = shortRooms.length;
     return {
       status: energyStatus.value,
       headline: e && e.in > 0
         ? `Stores ${(e.banked || 0) >= 0 ? 'gaining' : 'drawing down'} ${Math.abs(e.banked || 0).toFixed(0)} a tick; ${Math.round((e.upgrade / e.in) * 100)}% of income reaches controllers`
         : 'No energy flow reported yet',
       detail: [
-        short ? `${plural(short, 'room')} in deficit or bootstrap` : 'no room in deficit',
+        // Where the buffer tile was: the rooms short of one, by name.
+        short ? `${shortRooms.join(', ')} in deficit or bootstrap` : 'every room has a buffer',
         underCap.value ? `${plural(underCap.value, 'RCL8 room')} held under the 15 cap` : null,
         waste.value.energy.lost ? `${waste.value.energy.lost.toFixed(0)} a tick lost (see Waste)` : null,
         creditInfo.value?.top ? `credits: most spent on ${creditInfo.value.top.label.toLowerCase()} (${Math.round(creditInfo.value.top.share * 100)}%)` : null,
@@ -904,6 +927,8 @@ const advice = computed(() => suggestions(colonySummary.value, data.value?.globa
 // The migration onto modular plans (LAY-05): where each room stands.
 const migration = computed(() => migrationReport(data.value ? { ...data.value, rooms: rooms.value } : null, roomSeries.value, now.value));
 const layoutFocus = ref(null);
+// The layout view's empire-wide pause, shown in the Migration header.
+const layoutViewRef = ref(null);
 
 const ALERT_ORDER = { critical: 0, warning: 1, info: 2 };
 const alerts = computed(() => [
@@ -911,7 +936,7 @@ const alerts = computed(() => [
   ...migration.value.alerts,
   ...upgradeGapAlerts(ownedRooms.value, roomSeries.value),
 ].sort((a, b) => ALERT_ORDER[a.level] - ALERT_ORDER[b.level]));
-// ── Overview vitals: one tile per area, each going to its view ────────────
+// ── Areas ──────────────────────────────────────────────────────────────────
 const energyTotal = computed(() => data.value?.global?.energy?.total || null);
 const factors = computed(() => limitingFactors(data.value ? { ...data.value, rooms: rooms.value } : null));
 const energyLever = computed(() => factors.value.find((f) => f.key === 'energy') || null);
@@ -929,76 +954,192 @@ const energyStatus = computed(() => {
   });
 });
 
-const vitals = computed(() => {
+// ── Overview: the verdict, four decision metrics, the chart, the queue ────
+const focusKey = usePref('overview.focus', 'gcl');
+const periodLabel = computed(() => (range.value === 'all' ? 'over all history' : `over ${range.value}`));
+
+// The change over the range: the mean of the last tenth of the points
+// against the first tenth, so one noisy sample does not set the direction.
+function rangeDelta(values, { higherIsBetter = true, fmt = fmtCompact, epsilon = 0 } = {}) {
+  const v = values.filter(Number.isFinite);
+  if (v.length < 4) return null;
+  const k = Math.max(2, Math.round(v.length / 10));
+  const mean = (a) => a.reduce((n, x) => n + x, 0) / a.length;
+  const d = mean(v.slice(-k)) - mean(v.slice(0, k));
+  const flat = Math.abs(d) <= epsilon;
+  return {
+    text: fmtSigned(flat ? 0 : d, fmt),
+    direction: flat ? 'flat' : d > 0 ? 'up' : 'down',
+    good: flat ? null : (d > 0) === higherIsBetter,
+    period: periodLabel.value,
+  };
+}
+
+const gclSeries = computed(() => etaTrend(history.value.filter((r) => r.gcl_progress_total > 0),
+  { progress: 'gcl_progress', total: 'gcl_progress_total', level: 'gcl_level' }).perHour);
+const cpuSeries = computed(() => {
+  const h = history.value;
+  // The bot's own 100-tick average where it reports one: a single sample is noisy.
+  const avg = h.some((r) => Number.isFinite(r.metrics?.cpuAvg));
+  return h.map((r) => [Number(r.ts), Number(avg ? r.metrics?.cpuAvg : r.cpu_used)]);
+});
+const energySeries = computed(() => history.value.map((r) => [Number(r.ts), Number(r.metrics?.energy_banked ?? NaN)]));
+const creditSeries = computed(() => history.value.map((r) => [Number(r.ts), Number(r.credits)]));
+const valuesOf = (pairs) => pairs.map(([, v]) => v);
+
+const creditRunway = computed(() => {
+  const burn = creditBurn(history.value);
+  const days = burn?.daysToFloor;
+  if (days === null || days === undefined) return { ...creditsMeter.value, display: 'no burn' };
+  return {
+    value: Math.min(days, 30), max: 30, status: creditsMeter.value.status, display: `${days < 10 ? days.toFixed(1) : Math.round(days)}d`,
+    markers: [{ at: 3, label: '3 days: Act' }, { at: 7, label: '7 days: Watch' }],
+  };
+});
+
+const kpis = computed(() => {
   const d = data.value;
   if (!d) return [];
   const g = d.global?.gcl || {};
-  const gclPct = g.progressTotal ? (g.progress / g.progressTotal) * 100 : 0;
+  const level = g.level || 0;
   const eta = gclEta.value;
   const e = energyTotal.value;
-  const level = g.level || 0;
-  const free = level - ownedRooms.value.length;
   const gclRateDown = (d.global?.watchdog || []).some((f) => f.code === 'gcl-rate');
+  const pct = g.progressTotal ? (g.progress / g.progressTotal) * 100 : 0;
   return [
     {
-      label: 'GCL', icon: faArrowUpRightDots, to: 'growth', toLabel: 'Growth', flag: flagFor((u) => u.area === 'growth'),
-      value: level, unit: `${gclPct.toFixed(1)}% → ${level + 1}`,
-      sub: eta?.msLeft ? `next in ${fmtDuration(eta.msLeft)}${eta.perHour ? ` · ${fmtCompact(eta.perHour)}/h` : ''}` : 'measuring the rate…',
+      key: 'gcl', label: 'GCL progress', to: 'growth', toLabel: 'Growth',
+      value: eta?.perHour ? fmtCompact(eta.perHour) : '—', unit: 'an hour',
+      sub: eta?.msLeft ? `GCL ${level + 1} in ${fmtDuration(eta.msLeft)} · ${pct.toFixed(1)}% there` : `GCL ${level} · ${pct.toFixed(1)}% to ${level + 1}`,
       status: gclRateDown ? 'warning' : 'neutral',
+      delta: rangeDelta(valuesOf(gclSeries.value), { higherIsBetter: true }),
       meter: gclMeter.value,
-      spark: history.value.filter((r) => r.gcl_progress_total).map((r) => r.gcl_progress / r.gcl_progress_total),
     },
     {
-      label: 'CPU', icon: faMicrochip, to: 'systems', toLabel: 'Systems', flag: flagFor((u) => u.area === 'systems'),
-      value: avgCpu.value.toFixed(1), unit: `/ ${cpuLimit.value}`,
-      sub: `target ${cpuTarget.value} · bucket ${fmtCompact(d.cpu?.bucket || 0)}${bucketMeter.value.status !== 'good' ? ' and low' : ''}`,
-      status: worst(cpuMeter.value.status, bucketMeter.value.status), meter: cpuMeter.value,
-      spark: history.value.map((r) => r.cpu_used),
+      key: 'cpu', label: 'CPU', to: 'systems', toLabel: 'Systems',
+      value: avgCpu.value.toFixed(1), unit: `of ${cpuLimit.value}`,
+      sub: `target ${cpuTarget.value} · bucket ${fmtCompact(d.cpu?.bucket || 0)}`,
+      status: worst(cpuMeter.value.status, bucketMeter.value.status),
+      delta: rangeDelta(valuesOf(cpuSeries.value), { higherIsBetter: false, fmt: (n) => n.toFixed(1), epsilon: 0.05 }),
+      meter: cpuMeter.value,
     },
     {
-      label: 'Waste', icon: faFire, to: 'waste', toLabel: 'Waste', flag: flagFor((u) => u.area === 'waste'),
-      value: waste.value.energy.lost.toFixed(0), unit: '/t energy lost',
+      key: 'energy', label: 'Energy banked', to: 'economy', toLabel: 'Economy',
+      value: e ? fmtSigned(e.banked || 0, (n) => n.toFixed(0)) : '—', unit: 'a tick',
       sub: [
-        waste.value.energy.potential ? `${Math.round((waste.value.energy.lost / waste.value.energy.potential) * 100)}% of ${waste.value.energy.capKnown ? 'source energy' : 'income'}` : null,
-        waste.value.measured ? `${waste.value.cpu.lost.toFixed(1)} CPU lost` : null,
-      ].filter(Boolean).join(' · ') || 'from the ledger',
-      status: wasteStatus.value,
-      meter: waste.value.energy.potential ? { value: waste.value.energy.lost, max: waste.value.energy.potential, status: wasteStatus.value } : null,
-      spark: history.value.map((r) => {
-        const m = r.metrics || {};
-        if (m.energy_other === undefined) return null;
-        return (m.waste_unharvested || 0) + Math.max(0, (m.energy_other || 0) - (m.waste_decay || 0)) + (m.energy_linkLoss || 0) + (m.waste_decay || 0) + (m.waste_early || 0);
-      }),
-    },
-    {
-      label: 'Energy', icon: faBolt, to: 'economy', toLabel: 'Economy', flag: flagFor((u) => u.area === 'economy'),
-      value: e ? fmtSigned(e.banked || 0, (n) => n.toFixed(0)) : '—', unit: e ? '/t banked' : '',
-      sub: [
-        e && e.in > 0 ? `${Math.round((e.upgrade / e.in) * 100)}% upgrading` : 'no energy flow reported',
+        e && e.in > 0 ? `${Math.round((e.upgrade / e.in) * 100)}% of income to controllers` : 'no energy flow reported',
         underCap.value ? `${underCap.value} under cap` : null,
       ].filter(Boolean).join(' · '),
       status: energyStatus.value,
+      delta: rangeDelta(valuesOf(energySeries.value), { higherIsBetter: true, fmt: (n) => n.toFixed(0), epsilon: 0.5 }),
+      // The share of income that reaches controllers, 60% ticked.
       meter: e && e.in > 0 ? { value: e.upgrade, max: e.in, status: energyStatus.value, markers: [{ at: e.in * 0.6, label: '60% to controllers' }] } : null,
-      spark: history.value.map((r) => r.metrics?.energy_banked ?? null),
     },
     {
-      label: 'Rooms', icon: faLayerGroup, to: 'rooms', toLabel: 'Rooms',
-      value: ownedRooms.value.length, unit: `/ ${level || '—'}`,
-      sub: [roomsFlagged.value ? `${roomsFlagged.value} to look at` : 'all healthy', free > 0 ? `${free} free slot${free === 1 ? '' : 's'}` : 'at GCL cap'].join(' · '),
-      status: roomsStatus.value,
-      meter: ownedRooms.value.length ? { value: ownedRooms.value.length - roomsFlagged.value, max: ownedRooms.value.length, status: roomsStatus.value } : null,
-      spark: history.value.map((r) => r.owned_rooms || r.total_rooms),
-    },
-    {
-      label: 'Credits', icon: faCoins, to: 'economy', toLabel: 'Economy',
-      value: fmtCompact(d.global?.credits || 0),
-      delta: creditsDelta.value,
+      key: 'credits', label: 'Credits', to: 'economy', toLabel: 'Economy',
+      value: fmtCompact(d.global?.credits || 0), unit: '',
       sub: marketSub.value,
-      status: creditsMeter.value.status, meter: creditsMeter.value,
-      spark: history.value.map((r) => r.credits),
+      status: creditsMeter.value.status,
+      delta: rangeDelta(valuesOf(creditSeries.value), { higherIsBetter: true }),
+      // Runway: days until the 1M reserve at the present burn, on a 30-day arc.
+      meter: creditRunway.value,
     },
   ];
 });
+
+// What the focal chart can show: the same four, each with the lines that
+// decide something.
+const focusMetrics = computed(() => {
+  const g = data.value?.cpu?.gates || {};
+  return [
+    {
+      key: 'gcl', label: 'GCL', title: 'GCL progress an hour', note: 'rolling rate',
+      data: gclSeries.value, format: (v) => `${fmtCompact(v)}/h`, axis: (v) => fmtCompact(v),
+    },
+    {
+      key: 'cpu', label: 'CPU', title: 'CPU a tick', note: 'the bot\'s 100-tick average',
+      data: cpuSeries.value, format: (v) => Number(v).toFixed(2), axis: (v) => Number(v).toFixed(0),
+      lines: [
+        { y: cpuTarget.value, label: `target ${cpuTarget.value}: remote spawning stops above` },
+        { y: cpuLimit.value, label: `limit ${cpuLimit.value}`, tone: 'critical' },
+        ...(g.pixels && g.pixels !== cpuTarget.value ? [{ y: g.pixels, label: `pixels stop above ${g.pixels}` }] : []),
+      ],
+    },
+    {
+      key: 'energy', label: 'Energy', title: 'Energy banked a tick', note: 'income less spending',
+      data: energySeries.value, format: (v) => `${fmtSigned(v, (n) => n.toFixed(1))}/t`, axis: (v) => Number(v).toFixed(0),
+      lines: [{ y: 0, label: 'break-even' }],
+    },
+    {
+      key: 'credits', label: 'Credits', title: 'Credits', note: 'market balance, changing trade by trade', step: true,
+      data: creditSeries.value, format: (v) => fmtInt(v), axis: (v) => fmtCompact(v),
+      lines: [{ y: CREDIT_FLOOR, label: '1M reserve: mineral buying stops below', tone: 'critical' }],
+    },
+  ];
+});
+
+// The action queue: alerts, forecasts close enough to act on, and the
+// setting changes suggested. Worst first; a forecast that repeats an alert
+// is dropped.
+const VIEW_NAME = Object.fromEntries(VIEWS.map((v) => [v.key, v.label]));
+const queueItems = computed(() => {
+  const out = [];
+  const seen = new Set();
+  const add = (item) => {
+    const k = item.title.toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push(item);
+  };
+  const actionFor = (room, view) => (room ? 'Open room' : view ? `Open ${VIEW_NAME[view] || view}` : null);
+  alerts.value.forEach((a, i) => add({
+    id: `alert-${i}-${a.title}`, level: a.level, title: a.title, detail: a.detail,
+    room: a.room, view: a.view, action: actionFor(a.room, a.view),
+  }));
+  for (const f of forecastList.value) {
+    if (f.status !== 'critical' && f.status !== 'warning') continue;
+    add({ id: `fc-${f.key}`, level: f.status, title: f.label, detail: f.detail, when: `in ${fmtDuration(f.inMs)}`, room: f.room, view: f.area, action: actionFor(f.room, f.area) });
+  }
+  for (const a of advice.value) {
+    add({ id: `adv-${a.id}`, level: a.level === 'info' ? 'info' : a.level, title: a.title, detail: a.why, view: 'controls', action: 'Review' });
+  }
+  return out.sort((x, y) => ALERT_ORDER[x.level] - ALERT_ORDER[y.level]);
+});
+function actOn(item) {
+  if (item.room) openRoom(item.room);
+  else if (item.view) go(item.view);
+}
+
+// The sentence at the top of the Overview.
+const verdict = computed(() => {
+  const act = queueItems.value.filter((i) => i.level === 'critical').length;
+  const watch = queueItems.value.filter((i) => i.level === 'warning').length;
+  const n = act + watch;
+  const owned = ownedRooms.value.length;
+  return {
+    level: act ? 'critical' : watch ? 'warning' : 'good',
+    headline: n ? `${n} thing${n === 1 ? '' : 's'} need${n === 1 ? 's' : ''} you` : 'All clear',
+    detail: [
+      `${owned - roomsFlagged.value} of ${owned} rooms healthy`,
+      `CPU ${avgCpu.value.toFixed(1)}, target ${cpuTarget.value}`,
+      gclEta.value?.msLeft ? `GCL ${(data.value?.global?.gcl?.level || 0) + 1} in ${fmtDuration(gclEta.value.msLeft)}` : null,
+    ].filter(Boolean).join(' · '),
+  };
+});
+
+// One-line summaries for the folded context sections.
+const limitSummary = computed(() => {
+  const top = factors.value[0];
+  return top && top.stake >= 1 ? `${top.title} (~${Math.round(top.stake)} a tick)` : 'nothing limiting';
+});
+const forecastSummary = computed(() => {
+  const f = forecastList.value[0];
+  return f ? `${f.label} in ${fmtDuration(f.inMs)}${forecastList.value.length > 1 ? ` · ${forecastList.value.length - 1} more` : ''}` : 'nothing forecast';
+});
+const changesSummary = computed(() => [
+  changeList.value.length ? `${changeList.value.length} since you last looked` : null,
+  unusualList.value.length ? `${unusualList.value.length} unusual now` : null,
+].filter(Boolean).join(' · '));
 
 // Energy lost against what the sources give: under 8% is fine, over 15% a problem.
 const waste = computed(() => wasteReport(data.value ? { ...data.value, rooms: rooms.value } : null, { avgCpu: avgCpu.value, history: history.value }));
@@ -1030,11 +1171,6 @@ const forecastList = computed(() => (data.value
   ? forecasts({ data: { ...data.value, rooms: rooms.value }, history: history.value, roomSeries: roomSeries.value, migration: migration.value, now: now.value })
   : []));
 const unusualList = computed(() => findUnusual({ history: history.value, roomSeries: roomSeries.value, rooms: rooms.value }));
-const shortFlag = (u) => `${u.direction === 'up' ? '↑' : '↓'} ${u.text.replace(/^.*? (up|down) to /, '')}`;
-const flagFor = (pred) => {
-  const u = unusualList.value.find(pred);
-  return u ? { text: u.text, short: shortFlag(u).replace(/ from a usual /, ' vs '), bad: u.bad } : null;
-};
 const roomFlags = computed(() => {
   const out = {};
   for (const u of unusualList.value) {
@@ -1080,17 +1216,7 @@ window.addEventListener('pagehide', onVisibility);
 // The first visit has nothing to compare with: start from now.
 watch(currentSnap, (snap) => { if (snap && !seenPrev.value) { saveSeen(snap); seenPrev.value = { ts: Date.now(), snap, first: true }; } });
 
-// ── Every area on the Overview, and in the tab previews ───────────────────
-function sparkOf(values, label) {
-  const v = values.filter((x) => Number.isFinite(x));
-  if (v.length < 3) return null;
-  const lo = Math.min(...v);
-  const hi = Math.max(...v);
-  const span = hi - lo || 1;
-  const pts = v.map((x, i) => [(i / (v.length - 1)) * 100, 22 - ((x - lo) / span) * 20]);
-  const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-  return { line, fill: `0,24 ${line} 100,24`, label };
-}
+// ── Every area, for the tab previews ──────────────────────────────────────
 // Sum of a field across rooms, bucket by bucket: only buckets every room
 // reports, or a field recorded from some date on sums part of the empire.
 function roomsSum(field) {
@@ -1132,84 +1258,74 @@ const areaCards = computed(() => {
   const gEta = etaTrend(h.filter((r) => r.gcl_progress_total > 0), { progress: 'gcl_progress', total: 'gcl_progress_total', level: 'gcl_level' });
   return [
     {
-      key: 'rooms', label: 'Rooms', icon: faTableCells, status: roomsStatus.value, headline: sum('rooms').headline,
+      key: 'rooms', label: 'Rooms', status: roomsStatus.value, headline: sum('rooms').headline,
       stats: [
         { label: 'Owned', value: `${owned.length} / ${d.global?.gcl?.level || '—'}` },
         { label: 'To look at', value: String(flagged.length) },
         { label: 'Banked', value: fmtCompact(bankNow) },
         { label: 'Over range', value: bankSeries.length > 1 ? fmtSigned(bankSeries.at(-1) - bankSeries[0]) : '—' },
       ],
-      spark: sparkOf(bankSeries, 'banked energy, all rooms'),
       issue: flagged.length ? { text: `${flagged[0].r.name}: ${flagged[0].h.reasons[0].text}`, section: 'sec-matrix' } : null,
     },
     {
-      key: 'growth', label: 'Growth', icon: faArrowTrendUp, status: tabStatus.value.growth.level, headline: sum('growth').headline,
+      key: 'growth', label: 'Growth', status: tabStatus.value.growth.level, headline: sum('growth').headline,
       stats: [
         { label: 'GCL an hour', value: gclEta.value?.perHour ? fmtCompact(gclEta.value.perHour) : '—' },
         { label: 'Boosted', value: work ? `${Math.round((boosted / work) * 100)}%` : '—' },
         { label: 'Boost stock', value: d.global?.chem ? fmtCompact((d.global.chem.stock?.GH2O || 0) + (d.global.chem.stock?.GH || 0)) : '—' },
         { label: 'Upgrading', value: e ? `${e.upgrade.toFixed(0)}/t` : '—' },
       ],
-      spark: sparkOf(gEta.perHour.map(([, v]) => v), 'GCL progress an hour'),
       issue: boostsLever && boostsLever.stake >= 1 ? { text: boostsLever.title.replace(/^Boosts:\s*/, 'Boosts: '), section: 'sec-chem' } : null,
     },
     {
-      key: 'economy', label: 'Economy', icon: faBolt, status: tabStatus.value.economy.level, headline: sum('economy').headline,
+      key: 'economy', label: 'Economy', status: tabStatus.value.economy.level, headline: sum('economy').headline,
       stats: [
         { label: 'Income', value: e ? `${e.in.toFixed(0)}/t` : '—' },
         { label: 'To controllers', value: e && e.in ? `${Math.round((e.upgrade / e.in) * 100)}%` : '—' },
         { label: 'Banked', value: e ? `${fmtSigned(e.banked || 0, (n) => n.toFixed(0))}/t` : '—' },
         { label: 'Credits', value: fmtCompact(d.global?.credits || 0) },
       ],
-      spark: sparkOf(h.map((r) => Number(r.metrics?.energy_banked)), 'energy banked a tick'),
       issue: underCap.value ? { text: `${plural(underCap.value, 'RCL8 room')} held under the 15 cap`, section: 'sec-energy' } : null,
     },
     {
-      key: 'waste', label: 'Waste', icon: faFire, status: wasteStatus.value, headline: sum('waste').headline,
+      key: 'waste', label: 'Waste', status: wasteStatus.value, headline: sum('waste').headline,
       stats: [
         { label: 'Energy lost', value: `${w.energy.lost.toFixed(0)}/t` },
         { label: 'Share', value: w.energy.potential ? `${Math.round((w.energy.lost / w.energy.potential) * 100)}%` : '—' },
         { label: 'CPU lost', value: w.cpu.lost.toFixed(2) },
         { label: 'CPU overhead', value: w.cpu.overhead.toFixed(1) },
       ],
-      spark: sparkOf(h.map((r) => {
-        const x = r.metrics || {};
-        return x.energy_other === undefined ? NaN : (x.waste_unharvested || 0) + (x.energy_other || 0) + (x.energy_linkLoss || 0) + (x.waste_early || 0);
-      }), 'energy lost a tick'),
       issue: topLeak ? { text: `${topLeak.label}: ${topLeak.perTick.toFixed(1)}/t${topLeak.rooms?.length ? ` (${topLeak.rooms[0]})` : ''}`, section: null } : null,
     },
     {
-      key: 'systems', label: 'Systems', icon: faMicrochip, status: tabStatus.value.systems.level, headline: sum('systems').headline,
+      key: 'systems', label: 'Systems', status: tabStatus.value.systems.level, headline: sum('systems').headline,
       stats: [
         { label: 'CPU', value: `${avgCpu.value.toFixed(1)} / ${cpuLimit.value}` },
         { label: 'Bucket', value: fmtCompact(d.cpu?.bucket || 0) },
         { label: 'Per creep', value: (d.cpuPerCreep || 0).toFixed(3) },
         { label: 'Creeps', value: fmtInt(d.totals?.creeps || 0) },
       ],
-      spark: sparkOf(h.map((r) => Number(r.cpu_used)), 'CPU a tick'),
       issue: topRole ? { text: `${topRole[0]} costs the most: ${(topRole[1].cpu || 0).toFixed(1)} CPU for ${topRole[1].count}`, section: 'sec-cpumap' } : null,
     },
     {
-      key: 'layout', label: 'Layout', icon: faRulerCombined, status: tabStatus.value.layout.level, headline: sum('layout').headline,
+      key: 'layout', label: 'Layout', status: tabStatus.value.layout.level, headline: sum('layout').headline,
       stats: [
         { label: 'Done', value: `${m.totals.done} / ${m.totals.rooms}` },
         { label: 'Rebuilding', value: String(active.length) },
         { label: 'Structures left', value: fmtCompact(m.totals.structuresLeft) },
         { label: 'Energy left', value: fmtCompact(m.totals.energyLeft) },
       ],
-      spark: sparkOf(roomsSum('layout_moving'), 'structures left to move'),
       issue: stalled.length ? { text: `${stalled[0].name} rebuild stalled`, section: 'sec-mig' }
         : m.next && !active.length ? { text: `next: ${m.next.name}, ${fmtCompact(m.next.moveEnergy || 0)} energy`, section: 'sec-mig' } : null,
     },
     {
-      key: 'controls', label: 'Controls', icon: faSliders, status: tabStatus.value.controls.level, headline: sum('controls').headline,
+      key: 'controls', label: 'Controls', status: tabStatus.value.controls.level, headline: sum('controls').headline,
       stats: [
         { label: 'Suggested', value: String(advice.value.length) },
         { label: 'Off default', value: String((d.global?.strategy?.changed || []).length) },
         { label: 'Preset', value: d.global?.strategy?.preset || '—' },
         { label: 'Last change', value: d.global?.strategy?.last || '—' },
       ],
-      spark: null,
       issue: advice.value.length ? { text: `${advice.value[0].title}: ${advice.value[0].why}`, section: null } : null,
     },
   ];

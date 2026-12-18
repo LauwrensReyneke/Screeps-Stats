@@ -1,10 +1,12 @@
 // Where the credits go (bot lib.credits, ECO-45) and what each room's mineral
 // is doing. Shared by the dashboard and /api/summary.
 
+// Spending in one hue family (the accent, then greys) and income in green:
+// the split that matters is in against out, not one buyer against another.
 export const SPEND = [
-  { key: 'energyBuy', label: 'Buying energy', short: 'energy', cls: 'bg-amber-500', setting: 'energyBuyAbove' },
-  { key: 'boostBuy', label: 'Buying minerals and boosts', short: 'boosts', cls: 'bg-violet-500', setting: 'buying' },
-  { key: 'powerBuy', label: 'Buying power and ops', short: 'power', cls: 'bg-rose-500', setting: 'buying' },
+  { key: 'energyBuy', label: 'Buying energy', short: 'energy', cls: 'bg-indigo-500', setting: 'energyBuyAbove' },
+  { key: 'boostBuy', label: 'Buying minerals and boosts', short: 'boosts', cls: 'bg-indigo-300', setting: 'buying' },
+  { key: 'powerBuy', label: 'Buying power and ops', short: 'power', cls: 'bg-slate-500', setting: 'buying' },
   { key: 'otherBuy', label: 'Buying anything else', short: 'other', cls: 'bg-slate-400' },
   { key: 'fees', label: 'Fees and other costs', short: 'fees', cls: 'bg-slate-300' },
 ];

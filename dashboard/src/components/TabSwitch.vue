@@ -1,11 +1,11 @@
 <template>
   <TabGroup :selectedIndex="index" @change="(i) => $emit('update:modelValue', tabs[i].key)">
-    <TabList class="flex rounded-lg bg-slate-100 p-0.5">
+    <TabList class="flex h-7 items-center rounded-md border border-slate-200 p-0.5">
       <Tab v-for="t in tabs" :key="t.key" v-slot="{ selected }" as="template">
         <button
           type="button"
-          class="rounded-md px-2.5 py-1 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
-          :class="selected ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'"
+          class="h-full rounded-[4px] px-2 text-[12px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+          :class="selected ? 'bg-slate-100 text-slate-900' : 'text-slate-500 hover:text-slate-900'"
         >{{ t.label }}</button>
       </Tab>
     </TabList>

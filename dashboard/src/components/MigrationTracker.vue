@@ -4,25 +4,27 @@
   <div class="flex flex-col gap-5">
     <!-- Pipeline: one block per room, coloured by its step. -->
     <section id="sec-mig" class="fold card px-5 py-4">
-      <header class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <font-awesome-icon :icon="faRoute" class="text-sm text-indigo-500" />
-        <h2 class="text-[15px] font-bold text-slate-900">Migration</h2>
+      <header class="-mx-5 -mt-4 border-b border-slate-200 px-5 py-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 class="text-[14px] font-medium text-slate-900">Migration</h2>
         <span class="text-xs text-slate-500">
           {{ t.done }} of {{ t.rooms }} rooms done · {{ fmtCompact(t.structuresLeft) }} structures and {{ fmtCompact(t.energyLeft) }} energy left to move
         </span>
-        <span v-if="t.paused" class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700">all paused</span>
-        <span class="ml-auto text-[11px] font-semibold text-slate-400">{{ t.auto ? 'rollout automatic' : 'rollout by hand' }}</span>
+        <StatusPill v-if="t.paused" level="warning" label="all paused" />
+        <span class="ml-auto text-[12px] text-slate-500">{{ t.auto ? 'rollout automatic' : 'rollout by hand' }}</span>
+        <button v-if="allControl?.show" type="button" class="btn-outline h-7 px-2.5 text-[12px]" :disabled="allControl.sending" @click="$emit('toggle-all')">
+          {{ allControl.paused ? 'Resume all rebuilds' : 'Pause all rebuilds' }}
+        </button>
       </header>
       <div class="mt-3 flex gap-1">
         <button
           v-for="r in report.rooms" :key="r.name" type="button"
-          class="group flex min-w-0 flex-1 flex-col items-center rounded-md py-1.5 transition-transform hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+          class="group flex min-w-0 flex-1 flex-col items-center rounded-md py-1.5 transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
           :style="{ background: STEP_STYLE[r.step].bg }"
           :title="`${r.name}: ${stepLabel(r)}${r.moveEnergy && r.step !== 'done' ? ` · ${fmtCompact(r.moveEnergy)} energy to move` : ''}`"
           @click="$emit('open', r.name)"
         >
-          <span class="truncate text-[11px] font-extrabold" :class="STEP_STYLE[r.step].ink">{{ r.name }}</span>
-          <span class="truncate text-[10px] font-semibold" :class="STEP_STYLE[r.step].ink">
+          <span class="truncate font-mono text-[11px] font-medium" :class="STEP_STYLE[r.step].ink">{{ r.name }}</span>
+          <span class="truncate text-[10px]" :class="STEP_STYLE[r.step].ink">
             <font-awesome-icon v-if="r.stalled" :icon="faTriangleExclamation" class="mr-0.5" />{{ shortStep(r) }}
           </span>
         </button>
@@ -34,18 +36,18 @@
       </ul>
 
       <!-- The rooms being rebuilt now: how fast, and when they finish. -->
-      <div v-if="active.length" class="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+      <div v-if="active.length" class="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
         <button
           v-for="r in active" :key="r.name" type="button"
-          class="rounded-xl border px-3 py-2 text-left transition-colors hover:border-slate-300"
-          :class="r.stalled ? 'border-amber-300 bg-amber-50/60' : 'border-slate-200'"
+          class="rounded-lg border px-3 py-2 text-left transition-colors hover:border-slate-300"
+          :class="r.stalled ? 'border-amber-300 bg-amber-50' : 'border-slate-200'"
           @click="$emit('open', r.name)"
         >
           <span class="flex items-baseline gap-2">
-            <span class="text-sm font-extrabold text-slate-900">{{ r.name }}</span>
-            <span class="text-xs font-bold text-indigo-600">{{ stepLabel(r) }}</span>
-            <span v-if="r.paused" class="text-[11px] font-bold text-amber-700">paused</span>
-            <span class="ml-auto text-xs font-bold tabular-nums text-slate-700">{{ r.moving ?? '?' }} left</span>
+            <span class="font-mono text-[12.5px] font-medium text-slate-900">{{ r.name }}</span>
+            <span class="text-xs text-slate-500">{{ stepLabel(r) }}</span>
+            <span v-if="r.paused" class="text-[11px] font-medium text-amber-700">paused</span>
+            <span class="ml-auto text-xs font-medium tabular-nums text-slate-700">{{ r.moving ?? '?' }} left</span>
           </span>
           <span class="mt-1 block text-xs text-slate-500">
             <template v-if="r.stalled"><b class="text-amber-700">Stalled:</b> nothing changed for {{ fmtDuration(r.unchangedMs) }}. </template>
@@ -56,16 +58,15 @@
         </button>
       </div>
       <p v-else-if="report.next" class="mt-3 text-xs text-slate-500">
-        Nothing rebuilding. Next, cheapest first: <button type="button" class="font-bold text-indigo-600 hover:underline" @click="$emit('open', report.next.name)">{{ report.next.name }}</button>,
+        Nothing rebuilding. Next, cheapest first: <button type="button" class="font-mono font-medium text-slate-700 hover:text-slate-900" @click="$emit('open', report.next.name)">{{ report.next.name }}</button>,
         {{ fmtCompact(report.next.moveEnergy || 0) }} energy, {{ report.next.left ?? '?' }} structures.
       </p>
     </section>
 
     <!-- What each room still has to move, phase by phase, in the rebuild's order. -->
     <section id="sec-left" class="fold card px-5 py-4">
-      <header class="flex flex-wrap items-baseline gap-x-3">
-        <font-awesome-icon :icon="faTableCells" class="text-sm text-indigo-500" />
-        <h2 class="text-[15px] font-bold text-slate-900">What is left to move</h2>
+      <header class="-mx-5 -mt-4 border-b border-slate-200 px-5 py-3 flex flex-wrap items-baseline gap-x-3">
+        <h2 class="text-[14px] font-medium text-slate-900">What is left to move</h2>
         <span class="text-xs text-slate-500">structures off the plan per room and phase, in the order the rebuild removes them; the phase in progress is solid indigo; select a room for its map</span>
       </header>
       <div class="-mx-1 mt-3 overflow-x-auto px-1">
@@ -79,33 +80,46 @@
       </div>
       <p class="mt-2.5 text-[11px] text-slate-500">
         Darker is more left in that phase. <b>Energy</b> is what moving the room costs. In all:
-        <span v-for="p in PHASES.filter((x) => t.byPhase[x])" :key="p" class="mr-2 whitespace-nowrap">{{ PHASE_LABEL[p] }} <b class="tabular-nums text-slate-700">{{ t.byPhase[p] }}</b></span>
+        <span class="inline-flex flex-wrap gap-x-2"><span v-for="p in PHASES.filter((x) => t.byPhase[x])" :key="p" class="whitespace-nowrap">{{ PHASE_LABEL[p] }} <b class="tabular-nums text-slate-700">{{ t.byPhase[p] }}</b></span></span>
       </p>
     </section>
 
     <!-- Each room's step over the range. -->
     <section id="sec-migtime" class="fold card px-5 py-4">
-      <header class="flex flex-wrap items-baseline gap-x-3">
-        <font-awesome-icon :icon="faChartGantt" class="text-sm text-indigo-500" />
-        <h2 class="text-[15px] font-bold text-slate-900">Migration over time</h2>
-        <span class="text-xs text-slate-500">each room's step across the range; a moving room's cell prints what it has left</span>
+      <header class="-mx-5 -mt-4 border-b border-slate-200 px-5 py-3 flex flex-wrap items-baseline gap-x-3">
+        <h2 class="text-[14px] font-medium text-slate-900">Migration over time</h2>
+        <span class="text-xs text-slate-500">the rooms whose step changed in the range, and when; the rest held one step throughout</span>
       </header>
-      <p v-if="!timeCols.length" class="py-6 text-center text-sm text-slate-400">
+      <p v-if="!timeCols.length" class="py-6 text-center text-[13px] text-slate-400">
         Recorded from this update on: the history did not keep rebuild stages before it.
       </p>
-      <div v-else class="-mx-1 mt-3 overflow-x-auto px-1">
-        <div class="min-w-[560px]">
-          <Heatmap
-            label="Migration step by room over time" :rows="timeRows" :cols="timeCols" :values="timeCells" :head-every="headEvery"
-            cell-height="18px" label-width="6.5rem" head-align="text-left" :legend="false" @row="$emit('open', $event)"
-          />
+      <template v-else>
+        <!-- Only rooms that changed get a strip: one cell per point, coloured by
+             step, so a change reads as a step. Their transitions in words below. -->
+        <div v-if="timeRows.length" class="-mx-1 mt-3 overflow-x-auto px-1">
+          <div class="min-w-[560px]">
+            <Heatmap
+              label="Migration step by room over time" :rows="timeRows" :cols="timeCols" :values="timeCells" :head-every="headEvery"
+              cell-height="18px" label-width="6.5rem" head-align="text-left" :legend="false" @row="$emit('open', $event)"
+            />
+          </div>
         </div>
-      </div>
+        <ul v-if="transitions.length" class="mt-3 space-y-1 text-[12px] text-slate-600">
+          <li v-for="t in transitions" :key="t.name">
+            <button type="button" class="font-mono font-medium text-slate-900 hover:text-slate-600" @click="$emit('open', t.name)">{{ t.name }}</button>:
+            <span v-for="(c, i) in t.changes" :key="i"><span v-if="i"> → </span>{{ c.label }} <span class="font-mono text-[11px] text-slate-400">{{ c.at }}</span></span>
+          </li>
+        </ul>
+        <p v-if="steady.length" class="mt-3 text-[12px] text-slate-500">
+          <span v-for="(g, i) in steady" :key="g.step"><span v-if="i"> · </span>{{ g.rooms.length }} room{{ g.rooms.length === 1 ? '' : 's' }} {{ g.label.toLowerCase() }} throughout</span>
+        </p>
+      </template>
     </section>
   </div>
 </template>
 
 <script setup>
+import StatusPill from './StatusPill.vue';
 import { computed } from 'vue';
 import { faRoute, faTableCells, faChartGantt, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import Heatmap from './Heatmap.vue';
@@ -115,8 +129,10 @@ import { fmtCompact, fmtDuration, fmtTime, fmtDateTime } from '../lib/format.js'
 const props = defineProps({
   // migrationReport()
   report: { type: Object, required: true },
+  // The empire-wide pause from the layout view: { show, paused, sending }.
+  allControl: { type: Object, default: null },
 });
-defineEmits(['open']);
+defineEmits(['open', 'toggle-all']);
 
 const t = computed(() => props.report.totals);
 const active = computed(() => props.report.rooms.filter((r) => r.active));
@@ -165,7 +181,28 @@ const phaseCells = computed(() => props.report.rooms.map((r) => {
 }));
 
 // ── rooms × time ───────────────────────────────────────────────────────────
-const timeRows = computed(() => [...props.report.rooms].sort((a, b) => a.name.localeCompare(b.name)).map((r) => ({ key: r.name, label: r.name })));
+// A room whose step changed in the range (a planned room's count of what is
+// left moves as its plan is recomputed: that is not a change of step); the
+// rest held one step throughout and are summarised in a line.
+const changed = (r) => new Set(r.history.map((h) => h.step)).size > 1;
+const timeRows = computed(() => [...props.report.rooms].filter(changed).sort((a, b) => a.name.localeCompare(b.name)).map((r) => ({ key: r.name, label: r.name })));
+const stepLabelOf = (k) => STEPS.find((x) => x.key === k)?.label || k;
+const transitions = computed(() => [...props.report.rooms].filter(changed).map((r) => {
+  const changes = [];
+  for (const h of [...r.history].sort((a, b) => a.ts - b.ts)) {
+    if (!changes.length || changes.at(-1).step !== h.step) changes.push({ step: h.step, label: stepLabelOf(h.step), at: fmtTime(h.ts) });
+  }
+  return { name: r.name, changes };
+}));
+const steady = computed(() => {
+  const by = new Map();
+  for (const r of props.report.rooms.filter((x) => x.history.length && !changed(x))) {
+    const step = r.history.at(-1).step;
+    if (!by.has(step)) by.set(step, []);
+    by.get(step).push(r.name);
+  }
+  return [...by.entries()].map(([step, rooms]) => ({ step, label: stepLabelOf(step), rooms }));
+});
 const timeCols = computed(() => {
   const ts = new Set();
   for (const r of props.report.rooms) for (const h of r.history) ts.add(h.ts);

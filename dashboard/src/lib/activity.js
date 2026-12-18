@@ -1,16 +1,17 @@
 // What a room's spawns and upgraders spend their ticks on (bot lib.activity,
 // ECO-45). Shared by the dashboard and /api/summary.
 
-// Upgrader acts, in the order they are shown. Violet is GCL, as in the energy
-// ledger; rose is time lost waiting for energy.
+// Upgrader acts, in the order they are shown. Emphasis, not a rainbow: the
+// time that upgrades is the accent (boosting, which serves it, a lighter
+// step), time lost waiting for energy is amber, the rest step down in grey.
 export const ACTS = [
-  { key: 'upgrade', label: 'Upgrading', short: 'upgrade', cls: 'bg-violet-500', hue: 'violet' },
-  { key: 'wait', label: 'Waiting for energy', short: 'wait', cls: 'bg-rose-500', hue: 'rose' },
-  { key: 'fetch', label: 'Fetching energy', short: 'fetch', cls: 'bg-amber-500', hue: 'amber' },
-  { key: 'move', label: 'Walking to its spot', short: 'walk', cls: 'bg-sky-500', hue: 'sky' },
-  { key: 'boost', label: 'Getting boosted', short: 'boost', cls: 'bg-emerald-500', hue: 'emerald' },
-  { key: 'recycle', label: 'Going to be recycled', short: 'recycle', cls: 'bg-slate-400', hue: 'slate' },
-  { key: 'travel', label: 'Travelling to its room', short: 'travel', cls: 'bg-slate-300', hue: 'slate' },
+  { key: 'upgrade', label: 'Upgrading', short: 'upgrade', cls: 'bg-indigo-500', hue: 'indigo' },
+  { key: 'wait', label: 'Waiting for energy', short: 'wait', cls: 'bg-amber-500', hue: 'amber' },
+  { key: 'fetch', label: 'Fetching energy', short: 'fetch', cls: 'bg-slate-500', hue: 'slate' },
+  { key: 'move', label: 'Walking to its spot', short: 'walk', cls: 'bg-slate-400', hue: 'slate' },
+  { key: 'boost', label: 'Getting boosted', short: 'boost', cls: 'bg-indigo-300', hue: 'indigo' },
+  { key: 'recycle', label: 'Going to be recycled', short: 'recycle', cls: 'bg-slate-300', hue: 'slate' },
+  { key: 'travel', label: 'Travelling to its room', short: 'travel', cls: 'bg-slate-200', hue: 'slate' },
 ];
 const ACT = Object.fromEntries(ACTS.map((a) => [a.key, a]));
 export const actLabel = (key) => ACT[key]?.label || key;

@@ -13,8 +13,10 @@
       :tick="data?.tick || 0"
       :refreshing="refreshing"
       :previews="previews"
+      :notify="notifyState"
       @refresh="refreshAll"
       @search="paletteOpen = true"
+      @notify="toggleNotify"
     />
 
     <!-- Keyed by theme: charts take their colours when built, so a theme
@@ -65,6 +67,7 @@
           <ForecastStrip class="rise" style="animation-delay: 45ms" :items="forecastList" @open-room="openRoom" @go="go" />
           <ChangesStrip class="rise" style="animation-delay: 50ms" :changes="changeList" :unusual="unusualList" :since="seenPrev?.ts || null"
             @seen="markSeen" @open-room="openRoom" @go="go" />
+          <WeekCompare class="rise" style="animation-delay: 55ms" :compare="compareData" />
 
           <AreaCards class="rise" style="animation-delay: 60ms" :cards="areaCards" @go="goTo" />
 
@@ -77,6 +80,12 @@
         <!-- ── Rooms: every room, sortable ───────────────────────────────── -->
         <template v-else-if="view === 'rooms'">
           <RoomHighlights id="sec-highlights" class="fold rise" style="animation-delay: 25ms" :rooms="rooms" :roomSeries="roomSeries" :rangeLabel="rangeLabel" @open="openRoom" />
+          <Fold id="sec-worldmap" title="Map" :icon="faMap" class="rise" style="animation-delay: 28ms">
+            <RoomMap :rooms="rooms" :roomSeries="roomSeries" :remote="data.global?.remote || {}" :expansion="data.global?.expansion || null" @open="openRoom" />
+          </Fold>
+          <Fold id="sec-upgraders" title="Spawns and upgraders" :icon="faAnglesUp" :summary="foldSummary.upgraders" class="rise" style="animation-delay: 29ms">
+            <UpgraderPanel :rooms="rooms" :roomSeries="roomSeries" :rangeLabel="rangeLabel" @open="openRoom" />
+          </Fold>
           <Fold id="sec-matrix" title="Room health matrix" :icon="faTableCells" class="rise" style="animation-delay: 30ms">
             <RoomMatrix :rooms="rooms" :roomSeries="roomSeries" :ledger="data.global?.energy?.rooms || {}" @open="openRoom" />
           </Fold>
@@ -114,6 +123,12 @@
           <Fold id="sec-energy" title="Where the energy goes" :icon="faBolt" class="rise" style="animation-delay: 30ms">
             <EnergyPanel :energy="data.global?.energy || null" />
           </Fold>
+          <Fold id="sec-credits" title="Where the credits go" :icon="faCoins" :summary="foldSummary.credits" class="rise" style="animation-delay: 40ms">
+            <CreditsPanel :flow="data.global?.creditFlow || null" :tickMs="tickMs" @setting="(k) => goTo('controls', `set-${k}`)" />
+          </Fold>
+          <Fold id="sec-minerals" title="Minerals" :icon="faGem" :summary="foldSummary.minerals" class="rise" style="animation-delay: 50ms">
+            <MineralsPanel :rooms="rooms" :flow="data.global?.creditFlow || null" :tickMs="tickMs" @open="openRoom" />
+          </Fold>
           <Fold id="sec-policy" title="Room policy" :icon="faTableCells" class="rise" style="animation-delay: 60ms">
             <PolicyTimeline :key="`policy-${loadedRange}`" :roomSeries="roomSeries" :ownedRooms="ownedRooms.map((r) => r.name)" />
           </Fold>
@@ -150,11 +165,15 @@
 
         <!-- ── Systems: CPU and memory ───────────────────────────────────── -->
         <template v-else>
+          <SystemsHighlights id="sec-sysover" class="fold rise" style="animation-delay: 25ms" :data="{ ...data, rooms }" :history="history" :rangeLabel="rangeLabel" @open="openRoom" @section="(id) => goTo('systems', id)" />
           <Fold id="sec-cpu" title="CPU" :icon="faMicrochip" class="rise" style="animation-delay: 30ms">
             <CpuPanel :key="`cpu-${loadedRange}`" :history="history" :data="data" />
           </Fold>
           <Fold id="sec-cpumap" title="Where CPU went, over time" :icon="faFire" class="rise" style="animation-delay: 40ms">
             <CpuHeatmap :key="`cpumap-${loadedRange}`" :history="history" />
+          </Fold>
+          <Fold id="sec-intents" title="Intents and logic by role" :icon="faCodeBranch" class="rise" style="animation-delay: 45ms">
+            <IntentsPanel :profile="data.global?.profile || null" />
           </Fold>
           <Fold id="sec-memory" title="Memory" :icon="faMemory" :summary="foldSummary.memory" folded class="rise" style="animation-delay: 50ms">
             <MemoryPanel :memory="data.global?.memory || null" :overhead="data.cpu?.overhead ?? null" :tick="data.tick || 0" />
@@ -181,6 +200,7 @@ import {
   faMicrochip, faFire, faArrowUpRightDots, faLayerGroup, faBolt, faCoins, faPlugCircleXmark, faClockRotateLeft,
   faFlask, faFlag, faTableCells, faBatteryHalf, faRoute, faChartArea, faMemory, faBucket, faUsers, faArrowTrendUp,
   faSliders, faRulerCombined, faHouse, faDoorOpen, faRotateRight, faClock, faToggleOn,
+  faMap, faAnglesUp, faGem, faCodeBranch,
 } from '@fortawesome/free-solid-svg-icons';
 import AppHeader from './components/AppHeader.vue';
 import VitalTile from './components/VitalTile.vue';
@@ -216,6 +236,16 @@ import PowerPanel from './components/PowerPanel.vue';
 import ColonisationPanel from './components/ColonisationPanel.vue';
 import LayoutView from './components/LayoutView.vue';
 import ErrorBoundary from './components/ErrorBoundary.vue';
+import CreditsPanel from './components/CreditsPanel.vue';
+import MineralsPanel from './components/MineralsPanel.vue';
+import UpgraderPanel from './components/UpgraderPanel.vue';
+import IntentsPanel from './components/IntentsPanel.vue';
+import RoomMap from './components/RoomMap.vue';
+import WeekCompare from './components/WeekCompare.vue';
+import SystemsHighlights from './components/SystemsHighlights.vue';
+import { creditReport, mineralRows } from './lib/credits.js';
+import { upgraderTime, spawnBusy } from './lib/activity.js';
+import { notifySupported, notifyPermission, askPermission, newCritical, show as showNotification } from './lib/notify.js';
 import { isDark } from './lib/theme.js';
 import { fmtInt, fmtCompact, fmtDuration, fmtBytes, fmtSigned } from './lib/format.js';
 import { buildAlerts, currentEta, etaTrend, msPerTick, trueCpu, creditBurn, limitingFactors, storedEnergy, upgradeStats, upgradeGapAlerts, CREDIT_FLOOR } from './lib/derive.js';
@@ -373,10 +403,19 @@ async function fetchActions() {
   try { actionLog.value = (await getJson('/api/action?log=1&limit=50')).log || []; } catch { /* markers are extra */ }
 }
 
+// This week against the last (/api/history?scope=compare): slow to move, so
+// fetched every ten minutes, not every poll.
+const compareData = ref(null);
+let compareAt = 0;
+async function fetchCompare() {
+  if (Date.now() - compareAt < 600_000) return;
+  try { compareData.value = await getJson('/api/history?scope=compare&days=7'); compareAt = Date.now(); } catch { /* extra */ }
+}
+
 async function refreshAll() {
   refreshing.value = true;
   await fetchStats();
-  await Promise.all([fetchHistory(), fetchActions()]);
+  await Promise.all([fetchHistory(), fetchActions(), fetchCompare()]);
   refreshing.value = false;
 }
 
@@ -658,6 +697,7 @@ function summaryFor(v) {
         short ? `${plural(short, 'room')} in deficit or bootstrap` : 'no room in deficit',
         underCap.value ? `${plural(underCap.value, 'RCL8 room')} held under the 15 cap` : null,
         waste.value.energy.lost ? `${waste.value.energy.lost.toFixed(0)} a tick lost (see Waste)` : null,
+        creditInfo.value?.top ? `credits: most spent on ${creditInfo.value.top.label.toLowerCase()} (${Math.round(creditInfo.value.top.share * 100)}%)` : null,
       ].filter(Boolean).join(' · '),
       tiles: gaugeTilesFor(v),
     };
@@ -710,14 +750,18 @@ const sections = computed(() => ({
   ],
   economy: [
     { id: 'sec-energy', label: 'Where the energy goes', status: energyStatus.value },
+    { id: 'sec-credits', label: 'Credits', status: creditsMeter.value.status },
+    { id: 'sec-minerals', label: 'Minerals', status: mineralList.value.some((m) => m.level === 'warning') ? 'warning' : undefined },
     { id: 'sec-policy', label: 'Room policy' },
     { id: 'sec-buffers', label: 'Buffers' },
     { id: 'sec-remote', label: 'Remote mining' },
     { id: 'sec-colony', label: 'Colony over time' },
   ],
   systems: [
+    { id: 'sec-sysover', label: 'Overview' },
     { id: 'sec-cpu', label: 'CPU', status: cpuMeter.value.status },
     { id: 'sec-cpumap', label: 'CPU over time' },
+    { id: 'sec-intents', label: 'Intents and logic' },
     { id: 'sec-memory', label: 'Memory' },
   ],
   layout: [
@@ -728,6 +772,8 @@ const sections = computed(() => ({
   ],
   rooms: [
     { id: 'sec-highlights', label: 'Highlights' },
+    { id: 'sec-worldmap', label: 'Map' },
+    { id: 'sec-upgraders', label: 'Spawns and upgraders' },
     { id: 'sec-matrix', label: 'Health matrix', status: roomsStatus.value },
     { id: 'sec-timeline', label: 'Over time' },
     { id: 'sec-table', label: 'Every room' },
@@ -748,6 +794,9 @@ const foldSummary = computed(() => {
     power: power ? `GPL ${power.gpl?.level ?? 0}${power.buyStatus ? ` · ${power.buyStatus}` : ''}` : '',
     colonies: exp ? [exp.target ? `next ${exp.target}` : null, exp.colonies?.length ? plural(exp.colonies.length, 'young colony', 'young colonies') : null].filter(Boolean).join(' · ') : '',
     remote: remote.length ? `${remote.length - paused} active${paused ? `, ${paused} paused` : ''}` : 'none',
+    credits: creditInfo.value ? `net ${fmtSigned(creditInfo.value.netDay ?? creditInfo.value.net)}${creditInfo.value.ticksADay ? '/day' : '/t'}${creditInfo.value.top ? `, most on ${creditInfo.value.top.short}` : ''}` : 'not reported yet',
+    minerals: mineralList.value.length ? `${mineralList.value.filter((m) => m.miners > 0).length} of ${mineralList.value.length} mined${mineralList.value.some((m) => m.level === 'warning') ? `, ${mineralList.value.filter((m) => m.level === 'warning').length} not working` : ''}` : '',
+    upgraders: upgraderWorst.value ? `least upgrading: ${upgraderWorst.value.name} ${Math.round(upgraderWorst.value.t.upgradeShare * 100)}%` : '',
     memory: data.value?.memoryBytes ? `${fmtBytes(data.value.memoryBytes)}${Number.isFinite(data.value?.cpu?.overhead) ? ` · ${data.value.cpu.overhead.toFixed(1)} CPU a tick to write at end of tick` : ''}` : '',
   };
 });
@@ -809,7 +858,8 @@ const marketSub = computed(() => {
   const m = data.value?.global?.market;
   const burn = creditBurn(history.value);
   if (burn && burn.perDay < 0) {
-    const perDay = `${fmtCompact(-burn.perDay)}/day spent`;
+    const top = creditInfo.value?.top;
+    const perDay = `${fmtCompact(-burn.perDay)}/day spent${top ? `, most on ${top.short}` : ''}`;
     return burn.daysToFloor !== null ? `${perDay} · 1M reserve in ${burn.daysToFloor.toFixed(1)}d` : perDay;
   }
   if (!m) return '';
@@ -1162,7 +1212,9 @@ const previews = computed(() => {
 
 // ── Search: every view, section, room, setting and action ─────────────────
 const SECTION_LABELS = {
-  'sec-highlights': ['rooms', 'Room highlights'], 'sec-matrix': ['rooms', 'Room health matrix'], 'sec-timeline': ['rooms', 'Rooms over time'], 'sec-table': ['rooms', 'Every room (table)'],
+  'sec-highlights': ['rooms', 'Room highlights'], 'sec-worldmap': ['rooms', 'Map of the rooms'], 'sec-upgraders': ['rooms', 'Spawns and upgraders'],
+  'sec-credits': ['economy', 'Where the credits go'], 'sec-minerals': ['economy', 'Minerals'],
+  'sec-sysover': ['systems', 'Systems overview'], 'sec-intents': ['systems', 'Intents and logic by role'], 'sec-matrix': ['rooms', 'Room health matrix'], 'sec-timeline': ['rooms', 'Rooms over time'], 'sec-table': ['rooms', 'Every room (table)'],
   'sec-gcl': ['growth', 'GCL push'], 'sec-chem': ['growth', 'Boost chemistry'], 'sec-power': ['growth', 'Power'], 'sec-colonies': ['growth', 'Colonisation'],
   'sec-energy': ['economy', 'Where the energy goes'], 'sec-policy': ['economy', 'Room policy'], 'sec-buffers': ['economy', 'Buffers'],
   'sec-remote': ['economy', 'Remote mining'], 'sec-colony': ['economy', 'Colony over time'],
@@ -1200,6 +1252,38 @@ const paletteItems = computed(() => {
   return items;
 });
 
+// ── Credits, minerals, upgrader time (bot ECO-45) ─────────────────────────
+const creditInfo = computed(() => creditReport(data.value?.global?.creditFlow || null, tickMs.value));
+const mineralList = computed(() => mineralRows(rooms.value, data.value?.global?.creditFlow || null));
+const upgraderWorst = computed(() => ownedRooms.value
+  .map((r) => ({ name: r.name, t: upgraderTime(r, roomSeries.value[r.name]) }))
+  .filter((x) => x.t && x.t.upgradeShare !== null)
+  .sort((a, b) => a.t.upgradeShare - b.t.upgradeShare)[0] || null);
+
+// ── Notifications: an alert that turns to Act, while the tab is elsewhere ─
+const notifyOn = usePref('notify', false);
+const permission = ref(notifyPermission());
+const notifyState = computed(() => {
+  if (!notifySupported()) return 'unsupported';
+  if (permission.value === 'denied') return 'blocked';
+  return notifyOn.value && permission.value === 'granted' ? 'on' : 'off';
+});
+async function toggleNotify() {
+  if (notifyState.value === 'on') { notifyOn.value = false; return; }
+  permission.value = await askPermission();
+  if (permission.value !== 'granted') return;
+  notifyOn.value = true;
+  // What is on screen now is not news: only what turns to Act from here.
+  newCritical(alerts.value);
+}
+watch(alerts, (list) => {
+  if (notifyState.value !== 'on' || !data.value) return;
+  const fresh = newCritical(list);
+  for (const a of fresh.slice(0, 3)) {
+    showNotification(a, (x) => { if (x.room) openRoom(x.room); else if (x.view) go(x.view); else go('overview'); });
+  }
+});
+
 // ── The room drawer's full picture ────────────────────────────────────────
 const drawerExtras = computed(() => {
   const r = drawerRoom.value;
@@ -1214,6 +1298,9 @@ const drawerExtras = computed(() => {
     budget: r.budget || null,
     waste: roomWaste({ ...data.value, rooms: rooms.value }).find((x) => x.name === r.name) || null,
     rebuild: migration.value.rooms.find((x) => x.name === r.name) || null,
+    upgraders: upgraderTime(r, roomSeries.value[r.name]),
+    spawnBusy: spawnBusy(r, roomSeries.value[r.name]),
+    mineral: mineralList.value.find((m) => m.name === r.name) || null,
   };
 });
 

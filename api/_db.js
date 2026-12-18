@@ -139,6 +139,11 @@ function applySchema(db) {
   ensureColumn(db, 'room_snapshots', 'layout_moving INTEGER');
   ensureColumn(db, 'room_snapshots', 'layout_move_energy REAL');
   ensureColumn(db, 'room_snapshots', 'layout_score INTEGER');
+
+  // v6: how busy the room's spawns were and what its upgraders did (bot
+  // lib.activity, ECO-45). Null and '{}' before the bot reported them.
+  ensureColumn(db, 'room_snapshots', 'spawn_busy REAL');
+  ensureColumn(db, 'room_snapshots', "upgraders_json TEXT NOT NULL DEFAULT '{}'");
 }
 
 async function downloadBlob() {
@@ -235,6 +240,17 @@ export function metricsOf(s) {
     put('waste_early', w.early?.energy);
     put('waste_idleCpu', Object.values(w.idle || {}).reduce((n, v) => n + (Number(v.idleCpu) || 0), 0));
   }
+  // Credits a tick by what bought or sold them (bot lib.credits, ECO-45).
+  const cf = s.global?.creditFlow;
+  if (cf) for (const k of ['energyBuy', 'boostBuy', 'powerBuy', 'otherBuy', 'sales', 'other', 'net']) put(`credit_${k}`, cf[k]);
+  const busy = owned.filter((r) => r.spawnBusy !== null && r.spawnBusy !== undefined);
+  if (busy.length) put('spawnBusy', busy.reduce((n, r) => n + r.spawnBusy, 0) / busy.length);
+  const ups = owned.filter((r) => r.upgraders);
+  if (ups.length) {
+    let up = 0, all = 0;
+    for (const r of ups) for (const [k, v] of Object.entries(r.upgraders)) { all += v; if (k === 'upgrade') up += v; }
+    if (all > 0) put('upgraderBusy', up / all);
+  }
   const remote = s.global?.remote;
   if (remote) {
     let energy = 0, cpu = 0, active = 0;
@@ -292,7 +308,8 @@ export async function persistSnapshot(stats) {
       room_cpu, roles_json, distress_json,
       tower_count, tower_energy,
       policy, gcl_focus, upgrade_per_tick,
-      layout_stage, layout_phase, layout_paused, layout_moving, layout_move_energy, layout_score
+      layout_stage, layout_phase, layout_paused, layout_moving, layout_move_energy, layout_score,
+      spawn_busy, upgraders_json
     ) VALUES (
       @snapshot_id, @room, @shard, @rcl, @owned,
       @energy, @energy_cap, @creeps, @spawns,
@@ -303,7 +320,8 @@ export async function persistSnapshot(stats) {
       @room_cpu, @roles_json, @distress_json,
       @tower_count, @tower_energy,
       @policy, @gcl_focus, @upgrade_per_tick,
-      @layout_stage, @layout_phase, @layout_paused, @layout_moving, @layout_move_energy, @layout_score
+      @layout_stage, @layout_phase, @layout_paused, @layout_moving, @layout_move_energy, @layout_score,
+      @spawn_busy, @upgraders_json
     )
   `);
 
@@ -362,6 +380,11 @@ export async function persistSnapshot(stats) {
         layout_moving: room.layout?.moving ?? null,
         layout_move_energy: room.layout?.moveEnergy ?? null,
         layout_score: room.layout?.score ?? null,
+        spawn_busy: room.spawnBusy ?? null,
+        // An owned room from a bot that reports upgraders, with none this
+        // frame, is a frame of no upgrading: kept as {"none":0}, not '{}'
+        // (no data), so averages count it.
+        upgraders_json: JSON.stringify(room.upgraders || (room.owned && room.spawnBusy !== null && room.spawnBusy !== undefined ? { none: 0 } : {})),
       });
     }
   });
@@ -435,7 +458,7 @@ const GLOBAL_AVG = ['cpu_used', 'cpu_limit', 'cpu_bucket', 'total_creeps', 'tota
 // bucket_last: the bucket at the end of each point (cpu_bucket is averaged),
 // for CPU from bucket change.
 const GLOBAL_LAST = ['tick', 'gcl_level', 'gcl_progress', 'gcl_progress_total', 'credits', 'pixels', 'bucket_last'];
-const ROOM_AVG = ['energy', 'energy_cap', 'creeps', 'storage_energy', 'terminal_energy', 'hostiles', 'hostile_offence', 'room_cpu', 'tower_energy', 'upgrade_per_tick'];
+const ROOM_AVG = ['energy', 'energy_cap', 'creeps', 'storage_energy', 'terminal_energy', 'hostiles', 'hostile_offence', 'room_cpu', 'tower_energy', 'upgrade_per_tick', 'spawn_busy'];
 const ROOM_LAST = ['tick', 'rcl', 'owned', 'spawns', 'controller_progress', 'controller_progress_total', 'ticks_to_downgrade', 'safe_mode', 'tower_count', 'policy', 'gcl_focus',
   'layout_stage', 'layout_phase', 'layout_paused', 'layout_moving', 'layout_move_energy', 'layout_score'];
 
@@ -508,11 +531,24 @@ function fold(rows, bucketMs, avgCols, lastCols, mapCols) {
   for (const [start, group] of [...buckets.entries()].sort((a, b) => a[0] - b[0])) {
     const lastRow = group[group.length - 1];
     const point = { ts: lastRow.ts, bucket: start, samples: group.length };
-    for (const c of avgCols) point[c] = group.reduce((s, r) => s + (Number(r[c]) || 0), 0) / group.length;
+    // Averaged over the rows that have the column: a null (before the bot
+    // reported it) is unknown, not zero.
+    for (const c of avgCols) {
+      const vals = group.map((r) => r[c]).filter((v) => v !== null && v !== undefined);
+      point[c] = vals.length ? vals.reduce((s, v) => s + (Number(v) || 0), 0) / vals.length : null;
+    }
     for (const c of lastCols) point[c] = lastRow[c];
     for (const [col, name] of mapCols) {
       if (name === 'metrics') {
         point[name] = averageByKey(group.map((r) => safeJson(r[col], {})));
+        continue;
+      }
+      // Upgraders by act: a missing act in a frame that has data is 0.
+      if (name === 'upgraders') {
+        const maps = group.map((r) => safeJson(r[col], {})).filter((m) => Object.keys(m).length);
+        const sum = {};
+        for (const m of maps) for (const [k, v] of Object.entries(m)) if (k !== 'none') sum[k] = (sum[k] || 0) + (Number(v) || 0);
+        point[name] = maps.length ? Object.fromEntries(Object.entries(sum).map(([k, v]) => [k, v / maps.length])) : null;
         continue;
       }
       point[name] = name === 'roles' || name === 'distress'
@@ -556,7 +592,7 @@ export async function queryRoomsRange({ since = 0, until = Date.now(), points = 
   const db = await openDb();
   const rows = db.prepare(`
     SELECT s.ts, s.tick, r.room, r.shard, ${[...ROOM_AVG, ...ROOM_LAST.filter((c) => c !== 'tick')].map((c) => `r.${c}`).join(', ')},
-           r.roles_json, r.distress_json
+           r.roles_json, r.distress_json, r.upgraders_json
     FROM snapshots s
     JOIN room_snapshots r ON r.snapshot_id = s.id
     WHERE s.ts >= @since AND s.ts <= @until
@@ -571,9 +607,74 @@ export async function queryRoomsRange({ since = 0, until = Date.now(), points = 
 
   const rooms = {};
   for (const [name, list] of Object.entries(byRoom)) {
-    rooms[name] = fold(list, bucketMs, ROOM_AVG, ROOM_LAST, [['roles_json', 'roles'], ['distress_json', 'distress']]);
+    rooms[name] = fold(list, bucketMs, ROOM_AVG, ROOM_LAST, [['roles_json', 'roles'], ['distress_json', 'distress'], ['upgraders_json', 'upgraders']]);
   }
   return { bucketMs, rooms };
+}
+
+// ─── This week against the last ──────────────────────────────────────────────
+//
+// Headline figures for two back-to-back windows of `span`. Rates come from
+// consecutive snapshots no further apart than PAIR_GAP_MS, so hours the
+// recorder was off count as missing, not as a slow stretch. `coverage` is the
+// share of each window recorded.
+
+const PAIR_GAP_MS = 10 * 60_000;
+const WEEK_METRICS = ['energy_harvest', 'energy_upgrade', 'energy_bought', 'remoteEnergy', 'credit_net', 'spawnBusy', 'upgraderBusy'];
+
+function windowStats(rows, roomAgg, from, to) {
+  const inWin = rows.filter((r) => r.ts >= from && r.ts < to);
+  const out = { points: inWin.length, coverage: 0 };
+  if (!inWin.length) return out;
+  let ms = 0, ticks = 0, gcl = 0, credits = 0;
+  for (let i = 1; i < inWin.length; i++) {
+    const a = inWin[i - 1], b = inWin[i];
+    const gap = b.ts - a.ts;
+    if (gap <= 0 || gap > PAIR_GAP_MS || b.tick <= a.tick) continue;
+    ms += gap;
+    ticks += b.tick - a.tick;
+    credits += b.credits - a.credits;
+    gcl += b.gcl_level > a.gcl_level ? (a.gcl_progress_total - a.gcl_progress) + b.gcl_progress : b.gcl_progress - a.gcl_progress;
+  }
+  const avg = (k) => inWin.reduce((s, r) => s + (Number(r[k]) || 0), 0) / inWin.length;
+  out.coverage = Math.min(1, ms / (to - from));
+  out.cpu = avg('cpu_used');
+  out.bucket = avg('cpu_bucket');
+  out.creeps = avg('total_creeps');
+  out.ownedRooms = inWin.at(-1).owned_rooms;
+  out.gclPerTick = ticks ? gcl / ticks : null;
+  out.creditsPerDay = ms ? (credits / ms) * 86_400_000 : null;
+  out.msPerTick = ticks ? ms / ticks : null;
+  const metrics = averageByKey(inWin.map((r) => safeJson(r.metrics_json, {})));
+  for (const k of WEEK_METRICS) if (metrics[k] !== undefined) out[k] = metrics[k];
+  const rooms = roomAgg.filter((r) => r.ts >= from && r.ts < to);
+  if (rooms.length) out.upgradePerTick = rooms.reduce((s, r) => s + (Number(r.up) || 0), 0) / rooms.length;
+  return out;
+}
+
+/**
+ * This window of `span` against the one before it.
+ * @returns {{ span: number, until: number, cur: object, prev: object }}
+ */
+export async function queryCompare({ until = Date.now(), span = 7 * 86_400_000 } = {}) {
+  const db = await openDb();
+  const since = until - 2 * span;
+  const rows = db.prepare(`
+    SELECT ts, tick, cpu_used, cpu_bucket, total_creeps, owned_rooms, gcl_level, gcl_progress, gcl_progress_total, credits, metrics_json
+    FROM snapshots WHERE ts >= @since AND ts <= @until ORDER BY ts ASC
+  `).all({ since, until });
+  const roomAgg = db.prepare(`
+    SELECT s.ts, SUM(r.upgrade_per_tick) AS up
+    FROM snapshots s JOIN room_snapshots r ON r.snapshot_id = s.id
+    WHERE s.ts >= @since AND s.ts <= @until AND r.owned = 1
+    GROUP BY s.id ORDER BY s.ts ASC
+  `).all({ since, until });
+  db.close();
+  return {
+    span, until,
+    cur: windowStats(rows, roomAgg, until - span, until + 1),
+    prev: windowStats(rows, roomAgg, since, until - span),
+  };
 }
 
 /** Record one game action the dashboard sent (or tried to). */

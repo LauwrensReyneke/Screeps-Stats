@@ -3,7 +3,10 @@
 // derive.js (alerts, ETAs, CPU, credits, limits), health.js (room states),
 // status.js (OK / Watch / Act), waste.js and migration.js.
 
-import { buildAlerts, currentEta, trueCpu, creditBurn, limitingFactors, storedEnergy, upgradeStats, upgradeGapAlerts, CREDIT_FLOOR } from './derive.js';
+import { buildAlerts, currentEta, trueCpu, creditBurn, limitingFactors, storedEnergy, upgradeStats, upgradeGapAlerts, msPerTick, CREDIT_FLOOR } from './derive.js';
+import { creditReport, mineralRows } from './credits.js';
+import { upgraderTime, spawnBusy } from './activity.js';
+import { compareRows } from './compare.js';
 import { roomHealth, worst, STATUS_WORD } from './health.js';
 import { cpuStatus, bucketStatus, creditsStatus, energyStatus, wasteStatus, isShort, underCapRooms } from './status.js';
 import { wasteReport } from './waste.js';
@@ -24,8 +27,9 @@ const word = (s) => STATUS_WORD[s] || 'Info';
  * @param {object} p.roomSeries  per-room history over the range (scope=rooms)
  * @param {string} p.range       the range's name, for the reader
  * @param {number} [p.now]
+ * @param {object} [p.compare]   this week against the last (/api/history?scope=compare)
  */
-export function buildSummary({ data, history = [], roomSeries = {}, range = '', now = Date.now() }) {
+export function buildSummary({ data, history = [], roomSeries = {}, range = '', now = Date.now(), compare = null }) {
   if (!data) return null;
   const rooms = (data.rooms || []).map((r) => (r.owned === undefined ? { ...r, owned: r.rcl > 0 } : r));
   const d = { ...data, rooms };
@@ -100,6 +104,15 @@ export function buildSummary({ data, history = [], roomSeries = {}, range = '', 
         harvestShare: r.harvestCap ? r2(Math.min(1, (harvest || 0) / r.harvestCap)) : null,
         cpu: r2(r.cpuTotal || 0), hostiles: r.hostiles || 0,
         boosted: r.upgradeWork ? `${r.boostedWork || 0}/${r.upgradeWork}` : null,
+        // Upgrader time and spawns over the range (bot lib.activity, ECO-45).
+        ...(() => {
+          const t = upgraderTime(r, roomSeries[r.name]);
+          const busy = spawnBusy(r, roomSeries[r.name]);
+          return {
+            upgraderTime: t ? { upgraders: r1(t.upgraders), upgrading: r2(t.upgradeShare), noUpgrader: r2(t.absent), lostMostTo: t.lost && t.lost.share >= 0.03 ? { act: t.lost.key, share: r2(t.lost.share) } : null } : null,
+            spawnBusy: r2(busy),
+          };
+        })(),
         rebuild: m ? { step: m.step, phase: m.phase, left: m.left, paused: m.paused, stalled: m.stalled } : null,
       };
     });
@@ -175,6 +188,26 @@ export function buildSummary({ data, history = [], roomSeries = {}, range = '', 
   }));
   for (const x of out.suggestions) if (x.level !== 'info') out.next.push(`CHANGE: ${x.title}: ${x.why} (${x.command})`);
 
+  // Where the credits go, each room's mineral, and this week against the last.
+  const cr = creditReport(d.global?.creditFlow || null, msPerTick(history));
+  out.credits = cr ? {
+    netPerDay: cr.netDay !== null ? Math.round(cr.netDay) : null,
+    spentPerDay: cr.spend.items.map((i) => ({ on: i.key, label: i.label, perDay: i.perDay !== null ? Math.round(i.perDay) : null, share: r2(i.share), setting: i.setting || null })),
+    earnedPerDay: cr.income.items.map((i) => ({ from: i.key, label: i.label, perDay: i.perDay !== null ? Math.round(i.perDay) : null })),
+    soldPerDay: Object.fromEntries(cr.sold.map((x) => [x.res, x.perDay !== null ? Math.round(x.perDay) : null])),
+    missed: cr.missed,
+  } : null;
+  if (cr?.top && cr.net < 0) out.next.push(`CREDITS: most spent on ${cr.top.label.toLowerCase()} (${Math.round(cr.top.share * 100)}% of spending)${cr.top.setting ? `; setting ${cr.top.setting}` : ''}`);
+  const minerals = mineralRows(rooms, d.global?.creditFlow || null);
+  out.minerals = minerals.map((m) => ({ room: m.name, type: m.type, state: m.state, status: word(m.level === 'neutral' ? 'good' : m.level), left: m.amount, held: m.stock, keep: m.keep, extractors: m.miners }));
+  const idle = minerals.filter((m) => m.level === 'warning');
+  if (idle.length) out.next.push(`MINERALS: ${idle.map((m) => `${m.name} ${m.type} ${m.state}`).join(', ')}`);
+  const week = compareRows(compare);
+  out.week = week ? {
+    days: week.days, recorded: { thisWeek: r2(week.coverage.cur), lastWeek: r2(week.coverage.prev) },
+    rows: week.rows.map((x) => ({ what: x.label, now: x.text, before: x.prevText, change: x.deltaText, status: x.status === 'neutral' ? 'same' : x.status === 'good' ? 'better' : 'worse' })),
+  } : null;
+
   // When things happen at the present rate, and what is out of its usual range.
   out.forecasts = forecasts({ data: d, history, roomSeries, migration, now }).map((f) => ({
     what: f.label, inHours: r1(f.inMs / 3_600_000), at: new Date(f.at).toISOString(), confidence: f.confidence,
@@ -214,6 +247,15 @@ export function summaryText(s) {
   if (s.strategy) {
     lines.push(`- Settings: ${s.strategy.changed.length ? s.strategy.changed.map((k) => `${k}=${JSON.stringify(s.strategy.values[k])}`).join(', ') : 'all defaults'}${s.strategy.preset ? ` (preset ${s.strategy.preset})` : ''}`);
   }
+  if (s.credits) {
+    lines.push(`- Credits flow ${s.credits.netPerDay !== null ? `${s.credits.netPerDay >= 0 ? '+' : ''}${compact(s.credits.netPerDay)}/day` : '?'}: spent on ${s.credits.spentPerDay.map((x) => `${x.on} ${compact(x.perDay)}`).join(', ') || 'nothing'}; earned from ${s.credits.earnedPerDay.map((x) => `${x.from} ${compact(x.perDay)}`).join(', ') || 'nothing'}`);
+  }
+  if (s.minerals?.length) lines.push(`- Minerals: ${s.minerals.map((m) => `${m.room} ${m.type} ${m.state}`).join(', ')}`);
+  if (s.week) {
+    lines.push('');
+    lines.push(`THIS WEEK VS LAST (recorded ${Math.round(s.week.recorded.thisWeek * 100)}% / ${Math.round(s.week.recorded.lastWeek * 100)}%):`);
+    for (const w of s.week.rows) lines.push(`- ${w.what}: ${w.now} (was ${w.before}, ${w.change || 'n/a'}, ${w.status})`);
+  }
   if (s.forecasts?.length) {
     lines.push('');
     lines.push('WHEN (at the present rate):');
@@ -238,6 +280,8 @@ export function summaryText(s) {
       r.rcl >= 8 ? `upgrade ${r.upgradePerTick}/15` : `to next RCL ${Math.round((r.controller || 0) * 100)}%`,
       r.harvestShare !== null ? `harvest ${Math.round(r.harvestShare * 100)}%` : null,
       `cpu ${r.cpu}`,
+      r.upgraderTime?.upgrading !== null && r.upgraderTime?.upgrading !== undefined ? `upgraders ${Math.round(r.upgraderTime.upgrading * 100)}% upgrading${r.upgraderTime.lostMostTo ? ` (${r.upgraderTime.lostMostTo.act} ${Math.round(r.upgraderTime.lostMostTo.share * 100)}%)` : ''}` : null,
+      r.spawnBusy !== null ? `spawns ${Math.round(r.spawnBusy * 100)}% busy` : null,
       r.rebuild && r.rebuild.step !== 'planned' ? `rebuild ${r.rebuild.step}${r.rebuild.phase ? `/${r.rebuild.phase}` : ''}` : null,
     ].filter(Boolean);
     lines.push(`- ${r.name}: ${bits.join(', ')}${r.reasons.length ? ` | ${r.reasons.join('; ')}` : ''}`);

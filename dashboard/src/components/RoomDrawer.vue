@@ -77,6 +77,21 @@
                         <dd class="text-sm font-bold tabular-nums text-slate-900">{{ extras.waste.total.toFixed(1) }}/t</dd>
                         <dd class="text-[11px] text-slate-500">{{ wasteLine }}</dd>
                       </div>
+                      <div v-if="extras.upgraders && extras.upgraders.upgradeShare !== null">
+                        <dt class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Upgrader time</dt>
+                        <dd class="text-sm font-bold tabular-nums text-slate-900">{{ Math.round(extras.upgraders.upgradeShare * 100) }}% upgrading</dd>
+                        <dd class="text-[11px] text-slate-500">{{ upgraderLine }}</dd>
+                      </div>
+                      <div v-if="extras.spawnBusy !== null && extras.spawnBusy !== undefined">
+                        <dt class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Spawns busy</dt>
+                        <dd class="text-sm font-bold tabular-nums" :class="extras.spawnBusy >= 0.85 ? 'text-amber-600' : 'text-slate-900'">{{ Math.round(extras.spawnBusy * 100) }}%</dd>
+                        <dd class="text-[11px] text-slate-500">{{ extras.spawnBusy >= 0.85 ? 'cannot spawn much faster' : 'room to spawn more' }}</dd>
+                      </div>
+                      <div v-if="extras.mineral">
+                        <dt class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Mineral {{ extras.mineral.type }}</dt>
+                        <dd class="text-sm font-bold tabular-nums" :class="extras.mineral.level === 'warning' ? 'text-amber-600' : 'text-slate-900'">{{ extras.mineral.state }}</dd>
+                        <dd class="text-[11px] text-slate-500">{{ fmtCompact(extras.mineral.amount) }} left, {{ fmtCompact(extras.mineral.stock) }} held</dd>
+                      </div>
                       <div v-if="extras.waste && extras.waste.harvestShare !== null">
                         <dt class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Harvested</dt>
                         <dd class="text-sm font-bold tabular-nums text-slate-900">{{ Math.round(extras.waste.harvestShare * 100) }}%</dd>
@@ -163,6 +178,16 @@ const LEVEL = {
   warning: { word: 'Watch', chip: 'bg-amber-100 text-amber-700', icon: faTriangleExclamation },
   critical: { word: 'Act', chip: 'bg-rose-100 text-rose-700', icon: faCircleExclamation },
 };
+// The upgraders' lost time in a few words: the act that took most of it.
+const upgraderLine = computed(() => {
+  const t = props.extras?.upgraders;
+  if (!t) return '';
+  const bits = [`${t.upgraders.toFixed(1)} upgraders`];
+  if (t.lost && t.lost.share >= 0.03) bits.push(`${t.lost.label.toLowerCase()} ${Math.round(t.lost.share * 100)}%`);
+  if (t.absent >= 0.03) bits.push(`none ${Math.round(t.absent * 100)}% of the time`);
+  return bits.join(', ');
+});
+
 const wasteLine = computed(() => {
   const w = props.extras?.waste;
   if (!w) return '';

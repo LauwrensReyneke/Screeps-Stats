@@ -14,6 +14,11 @@
 // to days (2026-12-11 17:20 to 12-13 11:26). This server asks for it itself
 // every STATS_POLL_MS (default 2 minutes; 0 turns it off). Local only: Vercel
 // has no long-running process.
+//
+// Push alerts: with NOTIFY_URL set (an ntfy topic such as
+// https://ntfy.sh/<your-topic>, or any URL that takes a plain-text POST),
+// each poll posts every alert that has turned to Act since the last one, so a
+// phone hears about it with no dashboard open. Off when unset.
 
 import 'dotenv/config';
 import express from 'express';
@@ -38,7 +43,43 @@ function silentRes(onDone) {
   return res;
 }
 
-function startRecorder(stats) {
+// Alerts already pushed, by key, with when last seen: one push per alert
+// while it lasts, again only after it has been gone NOTIFY_FORGET_MS.
+const NOTIFY_URL = (process.env.NOTIFY_URL || '').trim();
+const NOTIFY_FORGET_MS = 6 * 3_600_000;
+const pushed = new Map();
+
+async function pushAlerts(summary) {
+  if (!NOTIFY_URL) return;
+  const body = await new Promise((resolve) => {
+    const res = silentRes((code, b) => resolve(code < 400 ? b : null));
+    res.send = (b) => { resolve(b); return res; };
+    Promise.resolve(summary({ method: 'GET', query: { range: '1h' }, headers: {} }, res)).catch(() => resolve(null));
+  });
+  const alerts = (body?.alerts || []).filter((a) => a.level === 'critical');
+  const now = Date.now();
+  const live = new Set();
+  for (const a of alerts) {
+    const key = `${a.room || ''}|${a.title}`;
+    live.add(key);
+    const first = !pushed.has(key);
+    pushed.set(key, now);
+    if (!first) continue;
+    try {
+      await fetch(NOTIFY_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', Title: 'Screeps: act now', Priority: 'high', Tags: 'warning' },
+        body: `${a.title}${a.detail ? `\n${a.detail}` : ''}`,
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch (err) {
+      console.warn('[notify] push failed:', err.message);
+    }
+  }
+  for (const [k, at] of pushed) if (!live.has(k) && now - at > NOTIFY_FORGET_MS) pushed.delete(k);
+}
+
+function startRecorder(stats, summary) {
   if (!(STATS_POLL_MS > 0)) return;
   let running = false;
   const poll = async () => {
@@ -48,6 +89,7 @@ function startRecorder(stats) {
       await stats({ method: 'GET', query: {}, headers: {} }, silentRes((code, body) => {
         if (code >= 400) console.warn(`[recorder] /api/stats ${code}: ${body?.error || ''}`);
       }));
+      await pushAlerts(summary);
     } catch (err) {
       console.warn('[recorder] poll failed:', err.message);
     } finally {
@@ -57,6 +99,7 @@ function startRecorder(stats) {
   setInterval(poll, STATS_POLL_MS);
   poll();
   console.log(`  ⏺   Recording history every ${Math.round(STATS_POLL_MS / 1000)}s (STATS_POLL_MS)`);
+  if (NOTIFY_URL) console.log('  🔔  Pushing new Act alerts to NOTIFY_URL');
 }
 
 // ── Lazy-import each handler (ESM dynamic import) ────────────────────────────
@@ -130,7 +173,7 @@ loadHandlers().then(({ health, stats, history, layout, action, summary }) => {
     if (!process.env.BLOB_READ_WRITE_TOKEN) {
       console.info('  ℹ  BLOB_READ_WRITE_TOKEN not set — using local SQLite history at data/screeps-history.db');
     }
-    startRecorder(stats);
+    startRecorder(stats, summary);
   });
 }).catch((err) => {
   console.error('Failed to load API handlers:', err);

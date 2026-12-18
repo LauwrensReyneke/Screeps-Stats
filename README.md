@@ -7,7 +7,8 @@ to **memory segment 0**, stores a history in SQLite, and shows:
   - **the verdict**: "All clear" or what needs you (distressed rooms, attacks,
     decaying controllers, starved rooms, CPU over target, the boost chain,
     credits, a room whose upgrading keeps stopping although its budget allows
-    its usual rate and no rebuild is running). Each item opens its room or the view that shows it;
+    its usual rate and no rebuild is running, with the cause when the bot
+    reports it: no upgrader, waiting for energy, spawns busy). Each item opens its room or the view that shows it;
   - **six vital signs**: GCL, CPU (with the bucket), waste, energy, rooms and credits, each with
     its state in a word (OK, Watch, Act), its limit and its trend. A tile opens
     its view;
@@ -28,17 +29,27 @@ to **memory segment 0**, stores a history in SQLite, and shows:
     you leave the page) and **unusual now** (numbers far outside their own
     usual range: CPU by role, income, upgrading, waste, each room's bank,
     upgrading and CPU), also flagged on the vital and room tiles;
+  - **this week vs last**: GCL and upgrading a tick, harvest, credits a day,
+    CPU, bucket, creeps, rooms, spawns busy and upgrader time, each with its
+    change, green when better and amber when worse. Rates come only from
+    stretches the history recorded, and the share of each week recorded is
+    shown (the history records only while the API server runs);
   - **every area**: one card per view with its verdict, its numbers, its
     trend and its biggest issue, which opens the section it is about.
 - **Rooms:** an overview first, so the charts below are optional: healthy
   rooms, the bank and its change, RCL8 rooms upgrading at the cap (14 or
   more of 15), spawns ready; then **highlights**, the top rooms for each
   question (bank falling, bank growing, upgrading least, most CPU, levels
-  next). Then a **health matrix** (every room against spawn fill, bank, bank
+  next). A **map** of the rooms on the world grid, coloured by health, bank,
+  upgrading or spawn time, with the remotes (active or paused), the next
+  claim and rooms with hostiles. **Spawns and upgraders**: for each room, what
+  its upgraders spent their time on (upgrading, waiting for energy, fetching,
+  walking, getting boosted, recycling, travelling), how often it had no
+  upgrader at all, and how busy its spawns were, worst upgrading first. Then a **health matrix** (every room against spawn fill, bank, bank
   trend, controller, harvest, towers, CPU and threat, coloured OK, Watch or
   Act with the value in each cell, worst room first); **rooms over time**, a
-  heatmap of each room's bank, bank change, upgrade rate, spawn fill or CPU
-  across the range; and every room in a sortable table: controller level with an ETA to
+  heatmap of each room's bank, bank change, upgrade rate, spawn fill, spawns
+  busy, upgrader time or CPU across the range; and every room in a sortable table: controller level with an ETA to
   the next RCL, spawn energy, stored energy and its trend, creeps, upgrade
   rate, room CPU and status. Select a room for its detail drawer.
 - **Waste:** what the colony loses, in energy and in CPU, and to what:
@@ -49,11 +60,21 @@ to **memory segment 0**, stores a history in SQLite, and shows:
   ranked with why each happens and the rooms it happens in, the leaks over
   time, a room × cause heatmap, and idle creeps by role. Sources, decay, early deaths, idle
   runs and bucket overflow need the bot's waste metrics (ECO-37).
-- **Systems:** CPU usage against the limit and the 85% pixel gate, plus CPU **by
-  role** (table and stacked history) and **by phase**, and a heatmap of CPU by
-  role or phase over the range: which one made a spike.
+- **Systems:** an **overview** first: the costliest phases and roles, where
+  code changes would save most (each role's own logic), the phases that grew
+  over the range, and the rooms costing most. Then CPU usage against the
+  limit and the 85% pixel gate, plus CPU **by role** (table and stacked
+  history) and **by phase**, a heatmap of CPU by role or phase over the
+  range (which one made a spike), and **intents and logic by role**: each
+  role's CPU split into intents (0.2 each, which only fewer actions cut),
+  shared room work, and logic (the bot's own code).
 - **Growth** and **Economy:** GCL and the boost chain; where the energy comes
-  from and goes, remote mining, credits and the colony over time.
+  from and goes; **where the credits go** (bought energy, minerals and
+  boosts, power and ops, fees; sales by resource; the net a day, with the
+  biggest cost and the setting that controls it); each room's **mineral**
+  (left in the deposit, held against the keep, sold, and whether it is mined:
+  no extractor, not mined and a stock not selling are flagged); remote
+  mining and the colony over time.
 - **Controls:** the bot's strategy settings (bot `lib.strategy`, OPS-01):
   **suggested now** (the changes the colony's state calls for, each with
   its reason in numbers: CPU over its limit, credits running toward the
@@ -91,8 +112,14 @@ state and why, its alerts, forecasts and unusual movements, budget, bank
 against target, waste and harvest, and its rebuild. Each detail view leads with its
 answer in a sentence and its headline numbers; long views have a bar to jump
 between their sections, and panels that rarely change (power, colonisation,
-memory) fold to one line until opened. Keys: `1`–`7` switch views, `R`
+memory) fold to one line until opened. Keys: `1`–`8` switch views, `R`
 refreshes.
+
+**Notifications:** the bell in the header turns on a browser notification
+for each alert that turns to Act, so the dashboard can sit in a background
+tab (alerts already on screen when it is turned on are not repeated). For a
+phone, set `NOTIFY_URL` on the local server: each poll posts new Act alerts
+there as plain text (an [ntfy](https://ntfy.sh) topic works as is).
 
 Your Screeps token never reaches the browser: every Screeps call goes
 through the API functions.
@@ -148,6 +175,7 @@ Browser ──► /api/stats   ──► Screeps API (memory segment 0)
 | `SCREEPS_SHARD` | no | shard name, default `shard0` |
 | `BLOB_READ_WRITE_TOKEN` | Vercel only | stores the SQLite history in Vercel Blob; leave unset locally |
 | `STATS_POLL_MS` | no | local server only: records a history snapshot this often even with no dashboard open, default `120000` (2 min); `0` turns it off |
+| `NOTIFY_URL` | no | local server only: each poll POSTs every alert newly at Act here as plain text (an ntfy topic URL, or any URL that takes a text POST); off when unset |
 
 ```bash
 cp .env.example .env   # then fill in your values; never commit .env
@@ -186,6 +214,7 @@ once a minute, and only while the dashboard (or something else) is polling.
 | `GET /api/stats` | latest normalised frame |
 | `GET /api/history?since=<ms>&points=<n>` | global series for the range, folded into about `n` time buckets |
 | `GET /api/history?since=<ms>&points=<n>&scope=rooms` | `{ rooms: { W1N1: [...] } }`, every room in one response |
+| `GET /api/history?scope=compare[&days=7]` | this window against the one before: GCL and upgrading a tick, credits a day, CPU, bucket, creeps, rooms, harvest, spawns busy, upgrader time, and the share of each window recorded |
 | `GET /api/history?room=W1N1&limit=<n>` | legacy: newest raw rows |
 | `GET /api/layout?room=W1N1` | the room's terrain, structures now, modular plan (segment 40) and the rebuild diff; cached (terrain forever, plans 5 min, objects 90 s) |
 | `GET /api/action` | `{ enabled }`: whether game actions work from here |
@@ -193,7 +222,7 @@ once a minute, and only while the dashboard (or something else) is polling.
 | `POST /api/action` `{ action: 'set', key, value }` | a strategy setting (`strategy.set`); the key from the list in `dashboard/src/lib/strategy.js`, the value checked against its type and range |
 | `POST /api/action` `{ action: 'preset', name }` / `{ action: 'reset', key? }` | a preset, or a setting (or all) back to its default |
 | `GET /api/action?log=1` | whether actions are on here, and the last commands sent (kept in SQLite) |
-| `GET /api/summary?range=6h` | the colony in one object for an agent: verdict and state by area, what to look at first, alerts, vitals, what limits GCL, waste, the migration, settings and suggested changes, forecasts, unusual movements, every room; `range` is `1h`, `6h` (default), `24h`, `7d` or `30d` |
+| `GET /api/summary?range=6h` | the colony in one object for an agent: verdict and state by area, what to look at first, alerts, vitals, what limits GCL, waste, the migration, settings and suggested changes, forecasts, unusual movements, where the credits go, minerals, this week against the last, every room (with its upgrader time and spawns busy); `range` is `1h`, `6h` (default), `24h`, `7d` or `30d` |
 | `GET /api/summary?format=text` | the same as plain text, look-at-first on top |
 | `GET /api/health` | `{ ok: true }` |
 
@@ -238,6 +267,11 @@ Anything missing is treated as zero or empty.
       early: { creeps, energy, roles },                  // creeps that died with life left
       idle: { lorry: { runs, idle, idleCpu }, ... },     // runs that neither moved nor acted
     },
+    creditFlow: {                                        // lib.credits (ECO-45), credits a tick
+      energyBuy, boostBuy, powerBuy, otherBuy, sales,
+      other,                                             // what transactions do not explain: fees, pixels
+      net, sold: { O: 4.2, ... }, samples, missed,
+    },
   },
   rooms: {
     W1N1: {
@@ -251,6 +285,9 @@ Anything missing is treated as zero or empty.
       distress: ['no miner for 400 ticks', ...],         // health watchdog reasons
       creeps, spawns, defense, towers, links, planner,   // room CPU by phase
       sources, harvestCap, dropped, decay,               // waste inputs (ECO-37)
+      spawnBusy,                                         // share of spawn-ticks spawning (ECO-45)
+      upgraders: { upgrade: 0.8, wait: 0.2, ... },       // upgraders doing each act on an average tick
+      mineral: { type, amount, regen, stock, keep, extractor },
     },
   },
 }

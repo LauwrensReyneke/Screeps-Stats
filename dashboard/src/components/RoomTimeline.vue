@@ -58,6 +58,22 @@ const METRICS = [
     value: (p) => (p.energy_cap ? Math.min(1, p.energy / p.energy_cap) : null), format: (v) => `${Math.round(v * 100)}%`,
   },
   {
+    key: 'busy', label: 'Spawns busy', hue: 'amber', scale: 'sequential', domain: [0, 1], legend: 'share of spawn time spawning', upGood: null,
+    blurb: 'how busy each room kept its spawns: dark is a room that cannot spawn any faster',
+    value: (p) => (p.spawn_busy === null || p.spawn_busy === undefined ? null : Number(p.spawn_busy)), format: (v) => `${Math.round(v * 100)}%`,
+  },
+  {
+    key: 'uptime', label: 'Upgrader time', hue: 'violet', scale: 'sequential', domain: [0, 1], legend: 'share of upgrader time upgrading', upGood: true,
+    blurb: 'how much of its upgraders\' time each room spent upgrading: pale is waiting, fetching or walking',
+    value: (p) => {
+      const m = p.upgraders;
+      if (!m) return null;
+      const all = Object.values(m).reduce((s, v) => s + (Number(v) || 0), 0);
+      return all > 0 ? (Number(m.upgrade) || 0) / all : 0;
+    },
+    format: (v) => `${Math.round(v * 100)}%`,
+  },
+  {
     key: 'cpu', label: 'CPU', hue: 'amber', scale: 'sequential', legend: 'room CPU a tick', upGood: false,
     blurb: 'CPU each room cost, by its creeps and structures',
     value: (p) => Number(p.room_cpu) || 0, format: (v) => (+v).toFixed(2),

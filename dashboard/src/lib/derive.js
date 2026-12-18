@@ -1,5 +1,7 @@
 // Derived metrics: rates, ETAs and alerts. Pure functions over API data.
 
+import { gapCause } from './activity.js';
+
 // Ticks to downgrade at a full timer, per RCL (game constant CONTROLLER_DOWNGRADE).
 export const CONTROLLER_DOWNGRADE = { 1: 20000, 2: 10000, 3: 20000, 4: 40000, 5: 80000, 6: 120000, 7: 150000, 8: 200000 };
 
@@ -472,7 +474,7 @@ export function upgradeGapAlerts(rooms, roomSeries) {
     out.push({
       level: 'warning', room: room.name, view: 'rooms',
       title: `${room.name} upgrading keeps stopping`,
-      detail: `near 0 in ${u.gaps} of ${u.points} points (${Math.round(u.gapShare * 100)}%), usually ${u.usual.toFixed(0)}/t${allowance !== null ? `, budget allows ${allowance.toFixed(0)}` : ''}: an upgrader not replaced in time?`,
+      detail: `near 0 in ${u.gaps} of ${u.points} points (${Math.round(u.gapShare * 100)}%), usually ${u.usual.toFixed(0)}/t${allowance !== null ? `, budget allows ${allowance.toFixed(0)}` : ''}: ${gapCause(room, roomSeries?.[room.name]) || 'an upgrader not replaced in time?'}`,
     });
   }
   return out;

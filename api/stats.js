@@ -320,6 +320,17 @@ function normalizeStats(raw, fallbackShard) {
     };
   }
 
+  // Credits a tick by what bought or sold them (bot lib.credits, ECO-45).
+  if (rawGlobal.creditFlow && typeof rawGlobal.creditFlow === 'object') {
+    const c = rawGlobal.creditFlow;
+    global.creditFlow = {
+      energyBuy: num(c.energyBuy, 0), boostBuy: num(c.boostBuy, 0), powerBuy: num(c.powerBuy, 0), otherBuy: num(c.otherBuy, 0),
+      sales: num(c.sales, 0), other: num(c.other, 0), net: num(c.net, 0),
+      sold: Object.fromEntries(Object.entries(c.sold || {}).filter(([k]) => typeof k === 'string').map(([k, v]) => [k, num(v, 0)])),
+      samples: num(c.samples, 0), missed: Boolean(c.missed),
+    };
+  }
+
   // What the colony loses that the ledger does not name (bot lib.waste, ECO-37).
   if (rawGlobal.waste && typeof rawGlobal.waste === 'object') {
     const w = rawGlobal.waste;
@@ -498,6 +509,17 @@ function normalizeRoom(r, fallbackShard) {
     harvestCap:              optNum(r.harvestCap),
     dropped:                 optNum(r.dropped),
     decay:                   optNum(r.decay),
+    // Share of spawn-ticks spent spawning, and upgraders by what they did on
+    // an average tick (bot lib.activity, ECO-45); null from a bot before them.
+    spawnBusy:               optNum(r.spawnBusy),
+    upgraders:               r.upgraders && typeof r.upgraders === 'object'
+      ? Object.fromEntries(Object.entries(r.upgraders).filter(([k]) => /^[a-z]+$/.test(k)).map(([k, v]) => [k, num(v, 0)]))
+      : null,
+    // The room's mineral: left in it, held, kept before selling, extractor (ECO-45).
+    mineral:                 r.mineral && typeof r.mineral === 'object' && typeof r.mineral.type === 'string' ? {
+      type: r.mineral.type, amount: num(r.mineral.amount, 0), regen: num(r.mineral.regen, 0),
+      stock: num(r.mineral.stock, 0), keep: optNum(r.mineral.keep), extractor: Boolean(r.mineral.extractor),
+    } : null,
   };
 }
 

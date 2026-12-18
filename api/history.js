@@ -11,12 +11,15 @@
 //   GET /api/history?since=1700000000000&points=240
 //   GET /api/history?since=1700000000000&points=120&scope=rooms
 //
+// Compare mode: this week's headline figures against last week's.
+//   GET /api/history?scope=compare[&days=7]
+//
 // Legacy mode (raw rows):
 //   room    (string)  — filter to a specific room name
 //   limit   (number)  — max rows, default 288
 //   since   (number)  — unix ms, only rows with ts >= since
 
-import { queryHistory, queryRange, queryRoomsRange } from './_db.js';
+import { queryHistory, queryRange, queryRoomsRange, queryCompare } from './_db.js';
 
 const MAX_POINTS = 1000;
 
@@ -29,6 +32,19 @@ export default async function handler(req, res) {
   }
 
   const { room, limit: limitStr, since: sinceStr, points: pointsStr, scope } = req.query || {};
+
+  if (scope === 'compare') {
+    const days = Math.max(1, Math.min(Number(req.query.days) || 7, 30));
+    try {
+      const result = await queryCompare({ span: days * 86_400_000 });
+      res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
+      res.status(200).json(result);
+    } catch (err) {
+      console.error('[api/history] compare query error:', err.message);
+      res.status(502).json({ error: 'Failed to compare' });
+    }
+    return;
+  }
 
   // Range mode (dashboard v2): ?since=<ms>&points=<n>[&scope=rooms]
   // Server-side downsampling to roughly `points` buckets across the range;

@@ -68,6 +68,17 @@
         </button>
 
         <button
+          v-if="notify !== 'unsupported'"
+          type="button"
+          class="flex size-8 items-center justify-center rounded-lg border bg-white text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+          :class="notify === 'on' ? 'border-indigo-300 text-indigo-600' : 'border-slate-200 text-slate-400 hover:border-slate-300 hover:text-slate-800'"
+          :aria-label="NOTIFY_TITLE[notify]" :title="NOTIFY_TITLE[notify]" :aria-pressed="notify === 'on'"
+          @click="$emit('notify')"
+        >
+          <font-awesome-icon :icon="notify === 'on' ? faBell : faBellSlash" />
+        </button>
+
+        <button
           type="button"
           class="flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
           :aria-label="`Theme: ${themeLabel}. Click to change`"
@@ -152,7 +163,7 @@ import { computed, ref, watch } from 'vue';
 import { RadioGroup, RadioGroupLabel, RadioGroupOption, Listbox, ListboxButton, ListboxOptions, ListboxOption } from '@headlessui/vue';
 import {
   faLayerGroup, faChevronDown, faCheck, faRotateRight, faCircleHalfStroke, faSun, faMoon,
-  faMagnifyingGlass, faHouse, faArrowTrendUp, faBolt, faMicrochip, faRulerCombined, faTableCells, faFire, faSliders,
+  faMagnifyingGlass, faBell, faBellSlash, faHouse, faArrowTrendUp, faBolt, faMicrochip, faRulerCombined, faTableCells, faFire, faSliders,
 } from '@fortawesome/free-solid-svg-icons';
 import { themePref, cycleTheme } from '../lib/theme.js';
 import logo from '../assets/screeps.svg';
@@ -172,8 +183,16 @@ const props = defineProps({
   badges: { type: Object, default: () => ({}) },
   // { view: { headline, detail, status, stats: [{ label, value }] } }
   previews: { type: Object, default: () => ({}) },
+  // Browser notifications: on | off | blocked | unsupported
+  notify: { type: String, default: 'unsupported' },
 });
-defineEmits(['update:range', 'update:shard', 'update:view', 'refresh', 'search']);
+defineEmits(['update:range', 'update:shard', 'update:view', 'refresh', 'search', 'notify']);
+
+const NOTIFY_TITLE = {
+  on: 'Notifications on: an alert that turns to Act shows here even with the tab in the background. Click to turn off',
+  off: 'Notify me when an alert turns to Act',
+  blocked: 'Notifications are blocked for this site: allow them in the browser settings',
+};
 
 // Hover a tab for its verdict: after a short pause, so moving across the
 // tabs does not flash every card.

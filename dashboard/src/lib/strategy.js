@@ -30,6 +30,8 @@ export const SETTINGS = [
     about: 'Credits never spent buying, whatever is bought.' },
   { key: 'energyBuyAbove', area: 'credits', label: 'Buy energy above', type: 'number', min: 0, max: 1e10, step: 1e7, def: 1.5e8, unit: 'credits',
     about: 'Energy is bought only while credits are above this.' },
+  { key: 'mineMinerals', area: 'credits', label: 'Mine minerals', type: 'boolean', def: true,
+    about: 'Mine every mineral the chain or the market wants, whatever CPU and bank (about 0.7 CPU and 2 energy a tick each). Off: only with CPU under 18 and the bank at its target.' },
   { key: 'expansion', area: 'growth', label: 'Claim new rooms', type: 'boolean', def: true,
     about: 'Claim the next room when GCL allows. Off: it is still scouted and chosen, but no claimer goes.' },
   { key: 'layoutAuto', area: 'growth', label: 'Automatic rebuilds', type: 'boolean', def: false,
@@ -41,8 +43,8 @@ export const SETTING = Object.fromEntries(SETTINGS.map((s) => [s.key, s]));
 
 // The same presets as the bot's (lib.strategy PRESETS).
 export const PRESETS = [
-  { key: 'saveCpu', label: 'Save CPU', about: 'CPU over its limit: no new remote mining, keep the bucket, no claims, no automatic rebuilds.',
-    set: { remote: false, pixels: false, expansion: false, layoutAuto: false } },
+  { key: 'saveCpu', label: 'Save CPU', about: 'CPU over its limit: no new remote mining, keep the bucket, no claims, no automatic rebuilds, mine only with CPU to spare.',
+    set: { remote: false, pixels: false, expansion: false, layoutAuto: false, mineMinerals: false } },
   { key: 'pushGcl', label: 'Push GCL', about: 'Everything to the controllers: bank less, make more boosts, keep buying.',
     set: { bankTarget: 5000, boostTarget: 8000, buying: true } },
   { key: 'bankEnergy', label: 'Bank energy', about: 'Build a buffer: bank 50K a room before upgrading, no automatic rebuilds.',

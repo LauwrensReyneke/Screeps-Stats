@@ -10,7 +10,7 @@
 // stored history.
 
 import statsHandler from './stats.js';
-import { queryRange, queryRoomsRange, queryCompare } from './_db.js';
+import { queryRange, queryRoomsRange, queryCompare, queryImpacts } from './_db.js';
 import { buildSummary, summaryText } from '../dashboard/src/lib/summary.js';
 
 const RANGES = { '1h': 3_600_000, '6h': 6 * 3_600_000, '24h': 24 * 3_600_000, '7d': 7 * 86_400_000, '30d': 30 * 86_400_000 };
@@ -50,15 +50,18 @@ export default async function handler(req, res) {
   let history = [];
   let roomSeries = {};
   let compare = null;
+  let impacts = null;
   try {
-    const [g, r, c] = await Promise.all([
+    const [g, r, c, im] = await Promise.all([
       queryRange({ since, points: 240 }),
       queryRoomsRange({ since, points: 120 }),
       queryCompare().catch(() => null),
+      queryImpacts().catch(() => null),
     ]);
     history = g.rows || [];
     roomSeries = r.rooms || {};
     compare = c;
+    impacts = im;
   } catch (err) {
     // Rates need history; the live picture does not.
     console.error('[api/summary] history query failed:', err.message);
@@ -66,7 +69,7 @@ export default async function handler(req, res) {
 
   let summary;
   try {
-    summary = buildSummary({ data: stats.body, history, roomSeries, range: rangeKey, compare });
+    summary = buildSummary({ data: stats.body, history, roomSeries, range: rangeKey, compare, impacts });
   } catch (err) {
     console.error('[api/summary] build failed:', err);
     res.status(500).json({ error: 'Failed to build the summary' });

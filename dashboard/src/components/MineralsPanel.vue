@@ -6,8 +6,10 @@
       Each owned room has one mineral. <b>Left</b> is what the deposit still holds (it refills about 50,000
       ticks after it runs dry). <b>Held</b> is that mineral in the room's storage and terminal, against the
       <b>keep</b> the bot holds back before selling (lib.market). <b>Sold</b> is credits a day from selling it,
-      colony-wide. A room with an extractor and no extractor creep is not mining; a stock well over its keep
-      with no sales is held for nothing.
+      colony-wide. A room with an extractor and no extractor creep is not mining, unless the colony already
+      holds enough of that mineral for the chain and it does not sell well (<b>enough held</b>); a stock well
+      over its keep with no sales is held for nothing. Mining past the CPU and bank lines is the
+      <b>Mine minerals</b> setting in Controls.
     </template>
 
     <p v-if="!rows.length" class="py-6 text-center text-sm text-slate-400">The bot reports minerals from the ECO-45 deploy on.</p>

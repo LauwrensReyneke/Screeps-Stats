@@ -9,6 +9,7 @@ const ROWS = [
   { key: 'creditsPerDay', label: 'Credits a day', upGood: true, money: true, signed: true },
   { key: 'cpu', label: 'CPU', upGood: false, fmt: (v) => v.toFixed(1) },
   { key: 'bucket', label: 'Bucket', upGood: true, money: true },
+  { key: 'bank', label: 'Banked energy', upGood: true, money: true },
   { key: 'creeps', label: 'Creeps', upGood: null, fmt: (v) => v.toFixed(0) },
   { key: 'ownedRooms', label: 'Rooms', upGood: true, fmt: (v) => String(Math.round(v)) },
   { key: 'spawnBusy', label: 'Spawns busy', upGood: null, share: true },

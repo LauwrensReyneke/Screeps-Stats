@@ -45,7 +45,12 @@ to **memory segment 0**, stores a history in SQLite, and shows:
   claim and rooms with hostiles. **Spawns and upgraders**: for each room, what
   its upgraders spent their time on (upgrading, waiting for energy, fetching,
   walking, getting boosted, recycling, travelling), how often it had no
-  upgrader at all, and how busy its spawns were, worst upgrading first. Then a **health matrix** (every room against spawn fill, bank, bank
+  upgrader at all, and how busy its spawns were, worst upgrading first.
+  **Value per room**: each room's upgrading a tick for each CPU a tick it
+  costs (every room's upgrading adds to GCL), best first against the colony's
+  average, and the share of its own income that reaches its controller; a
+  room under half the average is flagged (below RCL8 it is also paying for
+  its next level). Then a **health matrix** (every room against spawn fill, bank, bank
   trend, controller, harvest, towers, CPU and threat, coloured OK, Watch or
   Act with the value in each cell, worst room first); **rooms over time**, a
   heatmap of each room's bank, bank change, upgrade rate, spawn fill, spawns
@@ -73,7 +78,8 @@ to **memory segment 0**, stores a history in SQLite, and shows:
   boosts, power and ops, fees; sales by resource; the net a day, with the
   biggest cost and the setting that controls it); each room's **mineral**
   (left in the deposit, held against the keep, sold, and whether it is mined:
-  no extractor, not mined and a stock not selling are flagged); remote
+  no extractor, not mined and a stock not selling are flagged; a mineral the
+  chain and the market have enough of shows as "enough held"); remote
   mining and the colony over time.
 - **Controls:** the bot's strategy settings (bot `lib.strategy`, OPS-01):
   **suggested now** (the changes the colony's state calls for, each with
@@ -82,8 +88,13 @@ to **memory segment 0**, stores a history in SQLite, and shows:
   GCL slot with claims off); **presets** (Save CPU, Push GCL, Bank energy,
   Save credits, Defaults) showing what each changes; **every setting** by
   area (CPU target, remote mining, pixels, bank per room, boost stock target,
-  market buying, credit reserve, buy energy above, claims, automatic rebuilds
-  and their wave) with its value and default; and the **recent changes**.
+  market buying, credit reserve, buy energy above, mine minerals, claims,
+  automatic rebuilds and their wave) with its value and default; the
+  **recent changes**; and **did it help?**: every change in the last 7 days
+  (from here or typed at the game console) with the 6 hours before it against
+  the 6 after: GCL and upgrading a tick, CPU, credits a day, banked energy and
+  the bucket, a verdict (better, worse, mixed, measuring), and a warning when
+  two changes share a window or the history barely covers it.
   Each change shows exactly what it does and the console command before it
   is sent; on a server where actions are off, it gives the command to copy.
 - **Layout:** the **migration** onto modular plans across all rooms: one
@@ -215,6 +226,7 @@ once a minute, and only while the dashboard (or something else) is polling.
 | `GET /api/history?since=<ms>&points=<n>` | global series for the range, folded into about `n` time buckets |
 | `GET /api/history?since=<ms>&points=<n>&scope=rooms` | `{ rooms: { W1N1: [...] } }`, every room in one response |
 | `GET /api/history?scope=compare[&days=7]` | this window against the one before: GCL and upgrading a tick, credits a day, CPU, bucket, creeps, rooms, harvest, spawns busy, upgrader time, and the share of each window recorded |
+| `GET /api/history?scope=impact[&days=7&hours=6]` | every change in the last `days` (settings, presets and rebuild commands from the dashboard or the console) with the `hours` before it against the `hours` after |
 | `GET /api/history?room=W1N1&limit=<n>` | legacy: newest raw rows |
 | `GET /api/layout?room=W1N1` | the room's terrain, structures now, modular plan (segment 40) and the rebuild diff; cached (terrain forever, plans 5 min, objects 90 s) |
 | `GET /api/action` | `{ enabled }`: whether game actions work from here |
@@ -222,7 +234,7 @@ once a minute, and only while the dashboard (or something else) is polling.
 | `POST /api/action` `{ action: 'set', key, value }` | a strategy setting (`strategy.set`); the key from the list in `dashboard/src/lib/strategy.js`, the value checked against its type and range |
 | `POST /api/action` `{ action: 'preset', name }` / `{ action: 'reset', key? }` | a preset, or a setting (or all) back to its default |
 | `GET /api/action?log=1` | whether actions are on here, and the last commands sent (kept in SQLite) |
-| `GET /api/summary?range=6h` | the colony in one object for an agent: verdict and state by area, what to look at first, alerts, vitals, what limits GCL, waste, the migration, settings and suggested changes, forecasts, unusual movements, where the credits go, minerals, this week against the last, every room (with its upgrader time and spawns busy); `range` is `1h`, `6h` (default), `24h`, `7d` or `30d` |
+| `GET /api/summary?range=6h` | the colony in one object for an agent: verdict and state by area, what to look at first, alerts, vitals, what limits GCL, waste, the migration, settings and suggested changes, forecasts, unusual movements, where the credits go, minerals, this week against the last, value per room, recent changes and whether they helped, every room (with its upgrader time and spawns busy); `range` is `1h`, `6h` (default), `24h`, `7d` or `30d` |
 | `GET /api/summary?format=text` | the same as plain text, look-at-first on top |
 | `GET /api/health` | `{ ok: true }` |
 
@@ -287,7 +299,7 @@ Anything missing is treated as zero or empty.
       sources, harvestCap, dropped, decay,               // waste inputs (ECO-37)
       spawnBusy,                                         // share of spawn-ticks spawning (ECO-45)
       upgraders: { upgrade: 0.8, wait: 0.2, ... },       // upgraders doing each act on an average tick
-      mineral: { type, amount, regen, stock, keep, extractor },
+      mineral: { type, amount, regen, stock, keep, wanted, extractor },
     },
   },
 }

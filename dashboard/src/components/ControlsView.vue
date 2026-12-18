@@ -131,14 +131,15 @@
       <header class="flex items-center gap-2">
         <font-awesome-icon :icon="faClockRotateLeft" class="text-sm text-indigo-500" />
         <h2 class="text-[15px] font-bold text-slate-900">Recent changes</h2>
-        <span class="text-xs text-slate-500">sent from this dashboard; console changes show only as "last change" above</span>
+        <span class="text-xs text-slate-500">sent from this dashboard, and setting changes typed at the game console (logged as the recorder sees them)</span>
       </header>
       <p v-if="!log.length" class="mt-2 text-sm text-slate-400">Nothing sent yet.</p>
       <ul v-else class="mt-2 divide-y divide-slate-100 text-sm">
         <li v-for="(l, i) in log" :key="i" class="flex items-center gap-3 py-1.5">
           <span class="w-32 shrink-0 text-xs tabular-nums text-slate-500">{{ fmtDateTime(l.ts) }}</span>
           <code class="min-w-0 flex-1 truncate text-xs text-slate-800">{{ l.expression }}</code>
-          <span v-if="l.ok" class="text-xs font-bold text-emerald-600">sent</span>
+          <span v-if="l.action === 'console'" class="text-xs font-bold text-slate-500">console</span>
+          <span v-else-if="l.ok" class="text-xs font-bold text-emerald-600">sent</span>
           <span v-else class="text-xs font-bold text-rose-600" :title="l.error">failed</span>
         </li>
       </ul>

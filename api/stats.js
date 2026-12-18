@@ -519,6 +519,7 @@ function normalizeRoom(r, fallbackShard) {
     mineral:                 r.mineral && typeof r.mineral === 'object' && typeof r.mineral.type === 'string' ? {
       type: r.mineral.type, amount: num(r.mineral.amount, 0), regen: num(r.mineral.regen, 0),
       stock: num(r.mineral.stock, 0), keep: optNum(r.mineral.keep), extractor: Boolean(r.mineral.extractor),
+      wanted: typeof r.mineral.wanted === 'boolean' ? r.mineral.wanted : null,
     } : null,
   };
 }

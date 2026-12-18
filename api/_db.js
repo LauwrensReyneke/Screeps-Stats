@@ -390,11 +390,30 @@ export async function persistSnapshot(stats) {
   });
 
   tx(stats);
+  noteConsoleChange(db, stats);
   db.close();
 
   if (isVercel()) {
     await uploadBlob();
   }
+}
+
+// A strategy change made at the game console (the frame's strategy.at and
+// .last), logged once beside the dashboard's own actions, so every change
+// can be judged by what followed it. Its time comes from its tick at the
+// recent tick rate. One the dashboard sent (within 10 minutes) is not logged
+// twice.
+function noteConsoleChange(db, s) {
+  const st = s.global?.strategy;
+  if (!st?.at || !st.last || !s.tick || !s.ts) return;
+  const seen = db.prepare("SELECT 1 FROM actions WHERE action = 'console' AND args_json = ?").get(JSON.stringify({ at: st.at }));
+  if (seen) return;
+  const prev = db.prepare('SELECT ts, tick FROM snapshots WHERE tick < ? ORDER BY ts DESC LIMIT 1 OFFSET 30').get(s.tick);
+  const msPerTick = prev && s.tick > prev.tick ? (s.ts - prev.ts) / (s.tick - prev.tick) : 4000;
+  const ts = Math.round(s.ts - (s.tick - st.at) * msPerTick);
+  const sent = db.prepare('SELECT 1 FROM actions WHERE ok = 1 AND action != ? AND ts BETWEEN ? AND ?').get('console', ts - 600_000, ts + 600_000);
+  db.prepare('INSERT INTO actions (ts, action, args_json, expression, ok, error) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(ts, 'console', JSON.stringify({ at: st.at, dashboard: !!sent }), st.last, 1, null);
 }
 
 export async function queryHistory({ room, limit = 288, since } = {}) {
@@ -648,8 +667,53 @@ function windowStats(rows, roomAgg, from, to) {
   const metrics = averageByKey(inWin.map((r) => safeJson(r.metrics_json, {})));
   for (const k of WEEK_METRICS) if (metrics[k] !== undefined) out[k] = metrics[k];
   const rooms = roomAgg.filter((r) => r.ts >= from && r.ts < to);
-  if (rooms.length) out.upgradePerTick = rooms.reduce((s, r) => s + (Number(r.up) || 0), 0) / rooms.length;
+  if (rooms.length) {
+    out.upgradePerTick = rooms.reduce((s, r) => s + (Number(r.up) || 0), 0) / rooms.length;
+    out.bank = rooms.reduce((s, r) => s + (Number(r.bank) || 0), 0) / rooms.length;
+  }
   return out;
+}
+
+/**
+ * Every change in the last `days` (settings and presets from the dashboard
+ * or the console, rebuild commands), each with the `hours` before it against
+ * the `hours` after (or as many as have passed).
+ * @returns {{ hours: number, changes: object[] }}
+ */
+export async function queryImpacts({ days = 7, hours = 6, now = Date.now() } = {}) {
+  const span = hours * 3_600_000;
+  const since = now - days * 86_400_000;
+  const db = await openDb();
+  const changes = db.prepare(`
+    SELECT ts, action, args_json, expression FROM actions
+    WHERE ok = 1 AND ts >= ? AND action NOT IN ('preview') ORDER BY ts ASC
+  `).all(since).map((a) => ({ ...a, args: safeJson(a.args_json, {}) }))
+    // A console entry for a change the dashboard sent is the same change.
+    .filter((a) => !(a.action === 'console' && a.args.dashboard));
+  const from = since - span;
+  const rows = db.prepare(`
+    SELECT ts, tick, cpu_used, cpu_bucket, total_creeps, owned_rooms, gcl_level, gcl_progress, gcl_progress_total, credits, metrics_json
+    FROM snapshots WHERE ts >= ? AND ts <= ? ORDER BY ts ASC
+  `).all(from, now);
+  const roomAgg = db.prepare(`
+    SELECT s.ts, SUM(r.upgrade_per_tick) AS up, SUM(r.storage_energy + r.terminal_energy) AS bank
+    FROM snapshots s JOIN room_snapshots r ON r.snapshot_id = s.id
+    WHERE s.ts >= ? AND s.ts <= ? AND r.owned = 1
+    GROUP BY s.id ORDER BY s.ts ASC
+  `).all(from, now);
+  db.close();
+  return {
+    hours,
+    changes: changes.map((c) => {
+      const end = Math.min(now, c.ts + span);
+      return {
+        ts: c.ts, source: c.action === 'console' ? 'console' : 'dashboard', action: c.action, expression: c.expression,
+        afterHours: Math.max(0, (end - c.ts) / 3_600_000),
+        before: windowStats(rows, roomAgg, c.ts - span, c.ts),
+        after: windowStats(rows, roomAgg, c.ts, end + 1),
+      };
+    }),
+  };
 }
 
 /**
@@ -664,7 +728,7 @@ export async function queryCompare({ until = Date.now(), span = 7 * 86_400_000 }
     FROM snapshots WHERE ts >= @since AND ts <= @until ORDER BY ts ASC
   `).all({ since, until });
   const roomAgg = db.prepare(`
-    SELECT s.ts, SUM(r.upgrade_per_tick) AS up
+    SELECT s.ts, SUM(r.upgrade_per_tick) AS up, SUM(r.storage_energy + r.terminal_energy) AS bank
     FROM snapshots s JOIN room_snapshots r ON r.snapshot_id = s.id
     WHERE s.ts >= @since AND s.ts <= @until AND r.owned = 1
     GROUP BY s.id ORDER BY s.ts ASC

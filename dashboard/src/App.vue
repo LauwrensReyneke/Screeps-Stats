@@ -86,6 +86,9 @@
           <Fold id="sec-upgraders" title="Spawns and upgraders" :icon="faAnglesUp" :summary="foldSummary.upgraders" class="rise" style="animation-delay: 29ms">
             <UpgraderPanel :rooms="rooms" :roomSeries="roomSeries" :rangeLabel="rangeLabel" @open="openRoom" />
           </Fold>
+          <Fold id="sec-value" title="Value per room" :icon="faScaleUnbalanced" :summary="foldSummary.value" class="rise" style="animation-delay: 29ms">
+            <RoomValue :rooms="rooms" :roomSeries="roomSeries" :ledger="data.global?.energy?.rooms || {}" :rangeLabel="rangeLabel" @open="openRoom" />
+          </Fold>
           <Fold id="sec-matrix" title="Room health matrix" :icon="faTableCells" class="rise" style="animation-delay: 30ms">
             <RoomMatrix :rooms="rooms" :roomSeries="roomSeries" :ledger="data.global?.energy?.rooms || {}" @open="openRoom" />
           </Fold>
@@ -154,7 +157,8 @@
 
         <!-- ── Controls: the bot's strategy settings ────────────────────── -->
         <template v-else-if="view === 'controls'">
-          <ErrorBoundary><ControlsView :data="{ ...data, rooms }" :summary="colonySummary" @refresh="fetchStats(true)" /></ErrorBoundary>
+          <ErrorBoundary><ControlsView :data="{ ...data, rooms }" :summary="colonySummary" @refresh="fetchStats(true); fetchImpacts(true)" /></ErrorBoundary>
+          <ChangeImpact class="rise" style="animation-delay: 60ms" :impacts="impactData" />
         </template>
 
         <!-- ── Layout: plans, rebuild stages and costs ───────────────────── -->
@@ -200,7 +204,7 @@ import {
   faMicrochip, faFire, faArrowUpRightDots, faLayerGroup, faBolt, faCoins, faPlugCircleXmark, faClockRotateLeft,
   faFlask, faFlag, faTableCells, faBatteryHalf, faRoute, faChartArea, faMemory, faBucket, faUsers, faArrowTrendUp,
   faSliders, faRulerCombined, faHouse, faDoorOpen, faRotateRight, faClock, faToggleOn,
-  faMap, faAnglesUp, faGem, faCodeBranch,
+  faMap, faAnglesUp, faGem, faCodeBranch, faScaleUnbalanced,
 } from '@fortawesome/free-solid-svg-icons';
 import AppHeader from './components/AppHeader.vue';
 import VitalTile from './components/VitalTile.vue';
@@ -243,6 +247,9 @@ import IntentsPanel from './components/IntentsPanel.vue';
 import RoomMap from './components/RoomMap.vue';
 import WeekCompare from './components/WeekCompare.vue';
 import SystemsHighlights from './components/SystemsHighlights.vue';
+import ChangeImpact from './components/ChangeImpact.vue';
+import RoomValue from './components/RoomValue.vue';
+import { roomValue } from './lib/value.js';
 import { creditReport, mineralRows } from './lib/credits.js';
 import { upgraderTime, spawnBusy } from './lib/activity.js';
 import { notifySupported, notifyPermission, askPermission, newCritical, show as showNotification } from './lib/notify.js';
@@ -412,10 +419,18 @@ async function fetchCompare() {
   try { compareData.value = await getJson('/api/history?scope=compare&days=7'); compareAt = Date.now(); } catch { /* extra */ }
 }
 
+// Every change in the last week against what followed (scope=impact).
+const impactData = ref(null);
+let impactAt = 0;
+async function fetchImpacts(force = false) {
+  if (!force && Date.now() - impactAt < 300_000) return;
+  try { impactData.value = await getJson('/api/history?scope=impact&days=7&hours=6'); impactAt = Date.now(); } catch { /* extra */ }
+}
+
 async function refreshAll() {
   refreshing.value = true;
   await fetchStats();
-  await Promise.all([fetchHistory(), fetchActions(), fetchCompare()]);
+  await Promise.all([fetchHistory(), fetchActions(), fetchCompare(), fetchImpacts()]);
   refreshing.value = false;
 }
 
@@ -774,6 +789,7 @@ const sections = computed(() => ({
     { id: 'sec-highlights', label: 'Highlights' },
     { id: 'sec-worldmap', label: 'Map' },
     { id: 'sec-upgraders', label: 'Spawns and upgraders' },
+    { id: 'sec-value', label: 'Value per room' },
     { id: 'sec-matrix', label: 'Health matrix', status: roomsStatus.value },
     { id: 'sec-timeline', label: 'Over time' },
     { id: 'sec-table', label: 'Every room' },
@@ -796,6 +812,11 @@ const foldSummary = computed(() => {
     remote: remote.length ? `${remote.length - paused} active${paused ? `, ${paused} paused` : ''}` : 'none',
     credits: creditInfo.value ? `net ${fmtSigned(creditInfo.value.netDay ?? creditInfo.value.net)}${creditInfo.value.ticksADay ? '/day' : '/t'}${creditInfo.value.top ? `, most on ${creditInfo.value.top.short}` : ''}` : 'not reported yet',
     minerals: mineralList.value.length ? `${mineralList.value.filter((m) => m.miners > 0).length} of ${mineralList.value.length} mined${mineralList.value.some((m) => m.level === 'warning') ? `, ${mineralList.value.filter((m) => m.level === 'warning').length} not working` : ''}` : '',
+    value: (() => {
+      const v = roomValue(rooms.value, roomSeries.value, data.value?.global?.energy?.rooms || {});
+      const low = v.rows.filter((r) => r.level === 'warning');
+      return v.colony.perCpu ? `${v.colony.perCpu.toFixed(1)} upgrading per CPU${low.length ? `; low: ${low.map((r) => r.name).join(', ')}` : ''}` : '';
+    })(),
     upgraders: upgraderWorst.value ? `least upgrading: ${upgraderWorst.value.name} ${Math.round(upgraderWorst.value.t.upgradeShare * 100)}%` : '',
     memory: data.value?.memoryBytes ? `${fmtBytes(data.value.memoryBytes)}${Number.isFinite(data.value?.cpu?.overhead) ? ` · ${data.value.cpu.overhead.toFixed(1)} CPU a tick to write at end of tick` : ''}` : '',
   };
@@ -1212,7 +1233,7 @@ const previews = computed(() => {
 
 // ── Search: every view, section, room, setting and action ─────────────────
 const SECTION_LABELS = {
-  'sec-highlights': ['rooms', 'Room highlights'], 'sec-worldmap': ['rooms', 'Map of the rooms'], 'sec-upgraders': ['rooms', 'Spawns and upgraders'],
+  'sec-highlights': ['rooms', 'Room highlights'], 'sec-worldmap': ['rooms', 'Map of the rooms'], 'sec-upgraders': ['rooms', 'Spawns and upgraders'], 'sec-value': ['rooms', 'Value per room'], 'sec-impact': ['controls', 'Did it help?'],
   'sec-credits': ['economy', 'Where the credits go'], 'sec-minerals': ['economy', 'Minerals'],
   'sec-sysover': ['systems', 'Systems overview'], 'sec-intents': ['systems', 'Intents and logic by role'], 'sec-matrix': ['rooms', 'Room health matrix'], 'sec-timeline': ['rooms', 'Rooms over time'], 'sec-table': ['rooms', 'Every room (table)'],
   'sec-gcl': ['growth', 'GCL push'], 'sec-chem': ['growth', 'Boost chemistry'], 'sec-power': ['growth', 'Power'], 'sec-colonies': ['growth', 'Colonisation'],

@@ -62,6 +62,9 @@ export function mineralRows(rooms, flow) {
     if (r.rcl < 6) { level = 'neutral'; state = 'extractor at RCL6'; }
     else if (!m.extractor) { level = 'warning'; state = 'no extractor'; }
     else if (m.amount <= 0) { level = 'neutral'; state = 'depleted'; }
+    // The bot mines only what the chain or the market wants: idle on a
+    // mineral held in plenty is by design.
+    else if (!miners && m.wanted === false) { level = 'neutral'; state = 'enough held'; }
     else if (!miners) { level = 'warning'; state = 'not mined'; }
     if (over !== null && over > OVER_KEEP && soldPerTick < SELLING && level === 'good') { level = 'warning'; state = 'stock not selling'; }
     return {

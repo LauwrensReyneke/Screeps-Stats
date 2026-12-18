@@ -14,12 +14,16 @@
 // Compare mode: this week's headline figures against last week's.
 //   GET /api/history?scope=compare[&days=7]
 //
+// Impact mode: every change in the last `days`, the `hours` before it
+// against the hours after.
+//   GET /api/history?scope=impact[&days=7&hours=6]
+//
 // Legacy mode (raw rows):
 //   room    (string)  — filter to a specific room name
 //   limit   (number)  — max rows, default 288
 //   since   (number)  — unix ms, only rows with ts >= since
 
-import { queryHistory, queryRange, queryRoomsRange, queryCompare } from './_db.js';
+import { queryHistory, queryRange, queryRoomsRange, queryCompare, queryImpacts } from './_db.js';
 
 const MAX_POINTS = 1000;
 
@@ -32,6 +36,19 @@ export default async function handler(req, res) {
   }
 
   const { room, limit: limitStr, since: sinceStr, points: pointsStr, scope } = req.query || {};
+
+  if (scope === 'impact') {
+    const days = Math.max(1, Math.min(Number(req.query.days) || 7, 30));
+    const hours = Math.max(1, Math.min(Number(req.query.hours) || 6, 48));
+    try {
+      res.setHeader('Cache-Control', 's-maxage=120, stale-while-revalidate=300');
+      res.status(200).json(await queryImpacts({ days, hours }));
+    } catch (err) {
+      console.error('[api/history] impact query error:', err.message);
+      res.status(502).json({ error: 'Failed to measure changes' });
+    }
+    return;
+  }
 
   if (scope === 'compare') {
     const days = Math.max(1, Math.min(Number(req.query.days) || 7, 30));

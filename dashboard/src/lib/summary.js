@@ -7,6 +7,8 @@ import { buildAlerts, currentEta, trueCpu, creditBurn, limitingFactors, storedEn
 import { creditReport, mineralRows } from './credits.js';
 import { upgraderTime, spawnBusy } from './activity.js';
 import { compareRows } from './compare.js';
+import { impactList } from './impact.js';
+import { roomValue } from './value.js';
 import { roomHealth, worst, STATUS_WORD } from './health.js';
 import { cpuStatus, bucketStatus, creditsStatus, energyStatus, wasteStatus, isShort, underCapRooms } from './status.js';
 import { wasteReport } from './waste.js';
@@ -28,8 +30,9 @@ const word = (s) => STATUS_WORD[s] || 'Info';
  * @param {string} p.range       the range's name, for the reader
  * @param {number} [p.now]
  * @param {object} [p.compare]   this week against the last (/api/history?scope=compare)
+ * @param {object} [p.impacts]   each recent change against what followed (scope=impact)
  */
-export function buildSummary({ data, history = [], roomSeries = {}, range = '', now = Date.now(), compare = null }) {
+export function buildSummary({ data, history = [], roomSeries = {}, range = '', now = Date.now(), compare = null, impacts = null }) {
   if (!data) return null;
   const rooms = (data.rooms || []).map((r) => (r.owned === undefined ? { ...r, owned: r.rcl > 0 } : r));
   const d = { ...data, rooms };
@@ -208,6 +211,20 @@ export function buildSummary({ data, history = [], roomSeries = {}, range = '', 
     rows: week.rows.map((x) => ({ what: x.label, now: x.text, before: x.prevText, change: x.deltaText, status: x.status === 'neutral' ? 'same' : x.status === 'good' ? 'better' : 'worse' })),
   } : null;
 
+  // What each room gives for its CPU, and whether recent changes helped.
+  const value = roomValue(rooms, roomSeries, d.global?.energy?.rooms || {});
+  out.roomValue = {
+    colonyUpgradePerCpu: r2(value.colony.perCpu),
+    rooms: value.rows.map((r) => ({ name: r.name, rcl: r.rcl, upgradePerTick: r1(r.upgrade), cpu: r2(r.cpu), upgradePerCpu: r2(r.perCpu), vsColony: r2(r.ratio), toController: r2(r.toController), note: r.note })),
+  };
+  const low = value.rows.filter((r) => r.level === 'warning' && r.rcl >= 8);
+  if (low.length) out.next.push(`VALUE: ${low.map((r) => `${r.name} ${r.perCpu.toFixed(1)}/CPU`).join(', ')} under half the colony's ${value.colony.perCpu.toFixed(1)} upgrading per CPU`);
+  out.changes = impactList(impacts).slice(0, 8).map((c) => ({
+    at: new Date(c.ts).toISOString(), change: c.label, source: c.source, verdict: c.measuring ? 'measuring' : c.verdict,
+    better: c.better, worse: c.worse, thinHistory: c.thin, sharesWindowWith: c.overlaps,
+    figures: c.rows.map((r) => ({ what: r.label, before: r.prevText, after: r.text, change: r.deltaText })),
+  }));
+
   // When things happen at the present rate, and what is out of its usual range.
   out.forecasts = forecasts({ data: d, history, roomSeries, migration, now }).map((f) => ({
     what: f.label, inHours: r1(f.inMs / 3_600_000), at: new Date(f.at).toISOString(), confidence: f.confidence,
@@ -255,6 +272,11 @@ export function summaryText(s) {
     lines.push('');
     lines.push(`THIS WEEK VS LAST (recorded ${Math.round(s.week.recorded.thisWeek * 100)}% / ${Math.round(s.week.recorded.lastWeek * 100)}%):`);
     for (const w of s.week.rows) lines.push(`- ${w.what}: ${w.now} (was ${w.before}, ${w.change || 'n/a'}, ${w.status})`);
+  }
+  if (s.changes?.length) {
+    lines.push('');
+    lines.push('RECENT CHANGES (6h before against 6h after):');
+    for (const c of s.changes) lines.push(`- ${c.at.slice(0, 16)} ${c.change} [${c.source}]: ${c.verdict}${c.better.length ? `; better: ${c.better.join(', ')}` : ''}${c.worse.length ? `; worse: ${c.worse.join(', ')}` : ''}${c.sharesWindowWith.length ? ` (shares its window with ${c.sharesWindowWith.join(', ')})` : ''}${c.thinHistory ? ' (thin history)' : ''}`);
   }
   if (s.forecasts?.length) {
     lines.push('');

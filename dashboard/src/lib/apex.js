@@ -29,7 +29,8 @@ export function idOf(obj) {
   return _ids.get(obj);
 }
 // Event marks stay neutral: the label says what happened, not the colour.
-const EVENT_COLOR = { setting: '#71717a', rebuild: '#a1a1aa', level: '#a1a1aa' };
+// A deploy is the accent: it is the change most worth reading a chart against.
+const EVENT_COLOR = { deploy: '#2a78d6', setting: '#71717a', rebuild: '#a1a1aa', level: '#a1a1aa' };
 const MAX_MARKS = 12;
 
 // Events close together share one mark: stacked vertical labels are
@@ -46,12 +47,15 @@ function clustered(list) {
 }
 
 function eventAnnotations(c, labels = true) {
-  const ev = clustered(chartEvents.value).slice(-MAX_MARKS);
+  // Deploys are never folded into another mark: each one stands alone.
+  const deploys = chartEvents.value.filter((e) => e.kind === 'deploy').map((e) => ({ ...e, more: 0 }));
+  const others = clustered(chartEvents.value.filter((e) => e.kind !== 'deploy'));
+  const ev = [...others, ...deploys].sort((a, b) => a.ts - b.ts).slice(-MAX_MARKS);
   return ev.map((e) => ({
     x: e.ts,
     borderColor: EVENT_COLOR[e.kind] || '#94a3b8',
-    strokeDashArray: 0,
-    opacity: 0.5,
+    strokeDashArray: e.kind === 'deploy' ? 3 : 0,
+    opacity: e.kind === 'deploy' ? 0.85 : 0.5,
     label: !labels ? { text: '' } : {
       text: `${e.label.length > 26 ? `${e.label.slice(0, 25)}…` : e.label}${e.more ? ` +${e.more}` : ''}`,
       orientation: 'vertical',

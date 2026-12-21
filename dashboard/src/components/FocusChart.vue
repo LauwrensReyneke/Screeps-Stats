@@ -37,10 +37,17 @@
         <p class="text-sm font-medium text-slate-700">Not enough history in {{ rangeLabel }}</p>
         <p class="max-w-xs text-xs text-slate-500">The chart fills in as snapshots arrive. A longer range may already have it.</p>
       </div>
-      <ApexChart v-else :key="`${modelValue}-${rangeKey}`" type="area" height="300" :options="options" :series="series" />
+      <ApexChart v-else :key="`${modelValue}-${rangeKey}-${hasPrev && comparePrev}`" type="area" height="300" :options="options" :series="series" />
 
-      <!-- The threshold lines, named in text as well as on the plot. -->
-      <ul v-if="enough && current?.lines?.length" class="flex flex-wrap gap-x-4 gap-y-1 px-3 pb-1 text-2xs text-slate-500">
+      <!-- The threshold lines, named in text as well as on the plot, and the
+           previous period's line (on or off, remembered). -->
+      <ul v-if="enough && (current?.lines?.length || hasPrev)" class="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 pb-1 text-2xs text-slate-500">
+        <li v-if="hasPrev">
+          <label class="inline-flex cursor-pointer items-center gap-1.5">
+            <input v-model="comparePrev" type="checkbox" class="size-3 accent-indigo-500" />
+            <span class="h-px w-3.5 border-t border-dashed border-slate-400"></span>the {{ periodWord }} before
+          </label>
+        </li>
         <li v-for="l in current.lines" :key="l.label" class="inline-flex items-center gap-1.5">
           <span class="h-px w-3.5 border-t border-dashed" :class="l.tone === 'critical' ? 'border-rose-500' : 'border-slate-500'"></span>{{ l.label }}<span v-if="!isNear(l.y)" class="text-slate-400"> (off-scale)</span>
         </li>
@@ -56,6 +63,7 @@ import ApexChart from '../lib/charts.js';
 import TabSwitch from './TabSwitch.vue';
 import { base, chrome, PALETTE, stableOptions, niceBounds } from '../lib/apex.js';
 import { isDark } from '../lib/theme.js';
+import { usePref } from '../lib/prefs.js';
 
 const props = defineProps({
   // [{ key, label, title, note, data: [[ts, v]], format(v), axis(v), lines: [{ y, label, tone }], min?, step? }]
@@ -73,7 +81,17 @@ defineEmits(['update:modelValue', 'retry']);
 const current = computed(() => props.metrics.find((m) => m.key === props.modelValue) || props.metrics[0] || null);
 const points = computed(() => (current.value?.data || []).filter(([t, v]) => Number.isFinite(t) && Number.isFinite(v)));
 const enough = computed(() => points.value.length >= 2);
-const series = computed(() => [{ name: current.value?.label || '', data: points.value }]);
+// The period before, drawn faint and dashed behind this one (shifted onto
+// this range's time axis by useColonyStatus).
+const comparePrev = usePref('overview.comparePrev', true);
+const prevPoints = computed(() => (current.value?.prev || []).filter(([t, v]) => Number.isFinite(t) && Number.isFinite(v)));
+const hasPrev = computed(() => prevPoints.value.length >= 2);
+const showPrev = computed(() => hasPrev.value && comparePrev.value);
+const periodWord = computed(() => props.rangeLabel.replace(/^the last /, ''));
+const series = computed(() => [
+  { name: current.value?.label || '', data: points.value },
+  ...(showPrev.value ? [{ name: `the ${periodWord.value} before`, data: prevPoints.value }] : []),
+]);
 const isNear = (y) => {
   const v = points.value.map(([, x]) => x);
   if (!v.length) return true;
@@ -107,7 +125,7 @@ const options = stableOptions(() => {
   // Lines near the data join the axis range; one far off it (the 1M credit
   // reserve under a 20M balance) would flatten the data, so it stays off the
   // plot and the key says so. From zero when the data comes near it.
-  const vals = points.value.map(([, v]) => v);
+  const vals = [...points.value, ...(showPrev.value ? prevPoints.value : [])].map(([, v]) => v);
   const ys = [...vals, ...inRangeLines.value.map((l) => l.y)];
   const { min, max, step } = niceBounds(ys, { fromZero: m?.min === 0 ? true : undefined });
   // One tick per nice step, so every label is a round value on its line
@@ -115,10 +133,11 @@ const options = stableOptions(() => {
   const ticks = Math.max(1, Math.min(8, Math.round((max - min) / step)));
   return base({
     chart: { id: `focus-${m?.key}` },
-    colors: [accent],
-    // A metric that moves in discrete steps (credits) is drawn as steps.
-    stroke: { width: 1.75, curve: m?.step ? 'stepline' : 'monotoneCubic' },
-    fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.14, opacityTo: 0, stops: [0, 100] } },
+    colors: [accent, c.fore],
+    // A metric that moves in discrete steps (credits) is drawn as steps; the
+    // previous period is a thin dashed line with no fill.
+    stroke: { width: [1.75, 1.25], curve: m?.step ? 'stepline' : 'monotoneCubic', dashArray: [0, 4] },
+    fill: { type: ['gradient', 'solid'], opacity: [1, 0], gradient: { shadeIntensity: 1, opacityFrom: 0.14, opacityTo: 0, stops: [0, 100] } },
     markers: { size: 0, hover: { size: 4 } },
     legend: { show: false },
     yaxis: { min, max, tickAmount: ticks, labels: { minWidth: 40, formatter: axis } },

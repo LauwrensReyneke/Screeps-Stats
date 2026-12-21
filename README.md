@@ -77,6 +77,17 @@ Each detail view leads with its answer in a sentence and its headline
 numbers; long views have a bar to jump between sections; panels that rarely
 change fold to one line.
 
+**Trends and deploys:** every line is drawn smooth without passing the
+data (monotone curves; counts and credits as steps). Economy charts credits
+by cause, energy in and out, and remote mining's energy per CPU over the
+range; Systems charts Memory, creeps and CPU a creep, and **creep logic by
+branch**: what each role's own decisions cost a run, over time (stored with
+every frame), and each room's lorry runs by branch. Each deploy of the bot
+(its commit, from the deploy's `lib.build`) is marked on every time chart and
+judged in **Did it help?** like a setting, with the branches whose logic it
+moved most. The Overview's chart can draw the period before the range as a
+faint dashed line, and Rooms over time can put each room on its own scale.
+
 **Links:** the URL says what is on screen, so any state can be linked,
 survives a reload and walks back with the browser's Back:
 `#rooms/W57S27?sort=stored.desc&section=sec-table` (view, open room, the

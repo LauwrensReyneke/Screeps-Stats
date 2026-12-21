@@ -52,6 +52,11 @@ export function useColonyData({ range, shard }) {
   const loadedRange = ref(null);
   const bucketMs = ref(0);
   const roomSeries = ref({});
+  // Deploys in the range (bot CPU-32), and the period before the range, for a
+  // faint comparison line on the Overview's chart.
+  const deploys = ref([]);
+  const prevHistory = ref([]);
+  const prevFor = ref(null);
   const actionLog = ref([]);
   const compareData = ref(null);
   const impactData = ref(null);
@@ -85,6 +90,7 @@ export function useColonyData({ range, shard }) {
       ]);
       if (id !== historyRequest) return; // a newer range was selected meanwhile
       history.value = g.body.rows || [];
+      deploys.value = g.body.deploys || [];
       bucketMs.value = g.body.bucketMs || 0;
       roomSeries.value = r.body.rooms || {};
       loadedRange.value = forRange;
@@ -96,6 +102,24 @@ export function useColonyData({ range, shard }) {
       historyError.value = err.message || 'Unknown error';
       if (!loadedRange.value) loadedRange.value = forRange;
     }
+  }
+
+  // The period before the range, as long as it (none for All). It changes
+  // only as the range slides, so once per range and every ten minutes.
+  let prevAt = 0;
+  async function fetchPrevious() {
+    const opt = RANGES.find((r) => r.key === range.value);
+    if (!opt?.ms) { prevHistory.value = []; prevFor.value = null; return; }
+    if (prevFor.value === range.value && Date.now() - prevAt < 600_000) return;
+    const forRange = range.value;
+    const until = Date.now() - opt.ms;
+    try {
+      const { body } = await getJson(`/api/history?since=${until - opt.ms}&until=${until}&points=${GLOBAL_POINTS}`);
+      if (range.value !== forRange) return;
+      prevHistory.value = body.rows || [];
+      prevFor.value = forRange;
+      prevAt = Date.now();
+    } catch { /* the comparison line is extra */ }
   }
 
   // Commands sent from the dashboard (api/action), for the chart markers.
@@ -124,7 +148,7 @@ export function useColonyData({ range, shard }) {
     refreshing.value = true;
     inFlight = (async () => {
       await fetchStats(force);
-      await Promise.all([fetchHistory(), fetchActions(), fetchCompare(), fetchImpacts(force)]);
+      await Promise.all([fetchHistory(), fetchActions(), fetchCompare(), fetchImpacts(force), fetchPrevious()]);
     })().finally(() => {
       refreshing.value = false;
       inFlight = null;
@@ -159,7 +183,7 @@ export function useColonyData({ range, shard }) {
     clearInterval(clockTimer);
     document.removeEventListener('visibilitychange', onVisibility);
   });
-  watch(range, fetchHistory);
+  watch(range, () => { fetchHistory(); fetchPrevious(); });
 
   // ── derived ───────────────────────────────────────────────────────────────
   const snapshotAge = computed(() => (Number(data.value?.ts) ? Math.max(0, now.value - Number(data.value.ts)) : null));
@@ -193,7 +217,7 @@ export function useColonyData({ range, shard }) {
 
   return {
     range, shard, data, scoped, rooms, ownedRooms, shardOptions,
-    history, loadedRange, bucketMs, roomSeries, actionLog, compareData, impactData,
+    history, loadedRange, bucketMs, roomSeries, actionLog, compareData, impactData, deploys, prevHistory, prevFor,
     status, statsError, historyError, staleReason, snapshotAge, fetchedAt, now, refreshing,
     tickMs, rangeLabel,
     refresh, fetchStats, fetchHistory, fetchImpacts,

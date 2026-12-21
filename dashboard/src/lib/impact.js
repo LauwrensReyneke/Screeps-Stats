@@ -3,6 +3,7 @@
 // dashboard and /api/summary.
 
 import { compareRows } from './compare.js';
+import { branchMoves } from './trends.js';
 
 // Below this share of a window recorded, its figures are a sample.
 const THIN = 0.3;
@@ -30,6 +31,8 @@ export function impactList(res) {
     else { verdict = 'no clear change'; status = 'neutral'; }
     return {
       ts: c.ts, source: c.source, label: c.expression.replace(/^strategy\./, '').replace(/^layout\./, 'layout.'),
+      // A deploy (bot CPU-32): the creep branches whose logic a run moved most.
+      moves: c.source === 'deploy' ? branchMoves(c.before?.logic, c.after?.logic, 3) : [],
       rows, better: better.map((r) => r.label), worse: worse.map((r) => r.label),
       verdict, status, measuring, thin, afterHours: c.afterHours, hours, overlaps: [],
     };

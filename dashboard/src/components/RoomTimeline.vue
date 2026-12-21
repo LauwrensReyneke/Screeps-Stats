@@ -6,7 +6,8 @@
        opens its detail. -->
   <Panel title="Rooms over time" :subtitle="metric.blurb">
     <template #actions>
-      <TabSwitch v-model="metricKey" :tabs="METRICS.map((m) => ({ key: m.key, label: m.label }))" />
+      <TabSwitch v-model="scaleMode" label="Scale" :tabs="[{ key: 'shared', label: 'One scale' }, { key: 'own', label: 'Each room' }]" />
+      <TabSwitch v-model="metricKey" label="Measure" :tabs="METRICS.map((m) => ({ key: m.key, label: m.label }))" />
     </template>
 
     <p v-if="cols.length < 2" class="py-8 text-center text-sm text-slate-400">Not enough history in this range yet.</p>
@@ -40,7 +41,7 @@
         </li>
       </ul>
       <p class="mt-2 flex flex-wrap justify-between gap-x-4 text-2xs text-slate-400">
-        <span>{{ startText }} → {{ endText }} · one scale for every room, 0 to {{ metric.format(domain[1]) }}{{ clipped ? ` (${clipped} spike${clipped === 1 ? '' : 's'} above it clipped)` : '' }}{{ (metric.smooth || 1) > 1 ? ` · a ${metric.smooth}-point rolling average` : '' }}{{ metric.refLabel ? ` · dashed: ${metric.refLabel}` : '' }}{{ metric.key === 'stored' ? ' · red: in deficit' : '' }}</span>
+        <span>{{ startText }} → {{ endText }} · {{ scaleMode === 'own' ? 'each room on its own scale, from 0 (compare the figures, not the heights)' : `one scale for every room, 0 to ${metric.format(domain[1])}` }}{{ scaleMode !== 'own' && clipped ? ` (${clipped} spike${clipped === 1 ? '' : 's'} above it clipped)` : '' }}{{ (metric.smooth || 1) > 1 ? ` · a ${metric.smooth}-point rolling average` : '' }}{{ metric.refLabel ? ` · dashed: ${metric.refLabel}` : '' }}{{ metric.key === 'stored' ? ' · red: in deficit' : '' }}</span>
         <span>{{ metric.order }}</span>
       </p>
     </template>
@@ -124,6 +125,10 @@ const METRICS = [
 // An old saved choice (bank change, spawn fill) falls back to the bank.
 const metricKey = usePref('roomTimeline', 'stored');
 const metric = computed(() => METRICS.find((m) => m.key === metricKey.value) || METRICS[0]);
+// One scale compares rooms; each room's own shows the shape of a small
+// room's line, flattened under a big room's on one scale (a 50K target took
+// the shared bank scale to 91K, 2026-12-21).
+const scaleMode = usePref('roomTimeline.scale', 'shared');
 
 const owned = computed(() => props.rooms.filter((r) => r.owned));
 
@@ -188,13 +193,21 @@ const domain = computed(() => {
 const clipped = computed(() => (metric.value.fixed ? 0 : raw.value.reduce((n, x) => n + x.s.filter((p) => p.v !== null && p.v > domain.value[1]).length, 0)));
 
 const cards = computed(() => {
-  const [lo, hi] = domain.value;
+  const [sharedLo, sharedHi] = domain.value;
   const n = cols.value.length;
   const xAt = (i) => (n > 1 ? (i / (n - 1)) * 100 : 50);
-  const yAt = (v) => 39 - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo || 1)) * 37;
   const m = metric.value;
   return raw.value.map(({ r, s, ref: own }) => {
     const ref = m.key === 'cpu' ? medianCpu.value : own;
+    // This room's scale: its own values and its deciding line, from 0.
+    let lo = sharedLo;
+    let hi = sharedHi;
+    if (scaleMode.value === 'own' && !m.fixed) {
+      const mine = s.map((p) => p.v).filter((v) => v !== null);
+      lo = 0;
+      hi = Math.max(1e-6, ...mine, ref ?? 0) * 1.1;
+    }
+    const yAt = (v) => 39 - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo || 1)) * 37;
     const pts = s.map((p, i) => (p.v === null ? null : [xAt(i), yAt(p.v)])).filter(Boolean);
     const vals = s.map((p) => p.v).filter((v) => v !== null);
     const now = vals.at(-1) ?? 0;
@@ -226,7 +239,7 @@ const cards = computed(() => {
       refY: ref === null || ref === undefined ? null : yAt(ref),
       nowText: m.format(m.key === 'stored' ? now : recent),
       changeText: change === null ? '' : m.key === 'stored' ? fmtCompact(Math.round(Math.abs(change))) : m.format(Math.abs(change)),
-      changeTone: change === null || Math.abs(change) < (hi - lo) * 0.02 || good === null ? 'text-slate-400' : (change > 0) === good ? 'text-emerald-600' : 'text-rose-600',
+      changeTone: change === null || Math.abs(change) < (sharedHi - sharedLo) * 0.02 || good === null ? 'text-slate-400' : (change > 0) === good ? 'text-emerald-600' : 'text-rose-600',
     };
     card.flag = m.flag(card);
     card.summary = `${r.name}: ${m.label.toLowerCase()} ${card.nowText}${change !== null ? `, ${change >= 0 ? 'up' : 'down'} ${card.changeText} over the range` : ''}${ref ? `; ${m.refLabel} ${m.format(ref)}` : ''}. Open its detail`;

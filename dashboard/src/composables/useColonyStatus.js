@@ -28,6 +28,8 @@ import {
 } from '../lib/status.js';
 import { fmtInt, fmtCompact, fmtCredits, fmtDuration, fmtSigned, fmtPct } from '../lib/format.js';
 import { usePref } from '../lib/prefs.js';
+import { shiftSeries } from '../lib/trends.js';
+import { RANGES } from './useColonyData.js';
 
 export const ALERT_ORDER = { critical: 0, warning: 1, info: 2 };
 const GCL_KEYS = { progress: 'gcl_progress', total: 'gcl_progress_total', level: 'gcl_level' };
@@ -35,7 +37,7 @@ const GCL_KEYS = { progress: 'gcl_progress', total: 'gcl_progress_total', level:
 const RUNWAY_DAYS = 30;
 
 export function useColonyStatus(colony, { viewName = (v) => v } = {}) {
-  const { data, scoped, rooms, ownedRooms, history, roomSeries, range, now, actionLog } = colony;
+  const { data, scoped, rooms, ownedRooms, history, roomSeries, range, now, actionLog, deploys } = colony;
 
   // ── CPU ──────────────────────────────────────────────────────────────────
   const cpuLimit = computed(() => Number(data.value?.cpu?.limit) || 20);
@@ -165,7 +167,7 @@ export function useColonyStatus(colony, { viewName = (v) => v } = {}) {
   });
   // What happened in the range, marked on every time chart (lib/apex.js).
   const events = computed(() => collectEvents({
-    data: data.value, history: history.value, roomSeries: roomSeries.value, actions: actionLog.value,
+    data: data.value, history: history.value, roomSeries: roomSeries.value, actions: actionLog.value, deploys: deploys.value,
     since: history.value.length ? Number(history.value[0].ts) : 0,
   }));
   watch(events, (e) => { chartEvents.value = e; }, { immediate: true });
@@ -343,13 +345,32 @@ export function useColonyStatus(colony, { viewName = (v) => v } = {}) {
     ];
   });
 
+  // The period before the range, on this range's time axis: the faint line
+  // behind the focus chart's (the same measures, from colony.prevHistory).
+  const prevSpan = computed(() => RANGES.find((r) => r.key === range.value)?.ms || null);
+  const prevOf = (fn) => {
+    const rows = colony.prevHistory.value;
+    if (!prevSpan.value || !rows?.length || colony.prevFor.value !== range.value) return [];
+    return shiftSeries(fn(rows), prevSpan.value);
+  };
+  const prevSeries = computed(() => ({
+    gcl: prevOf((rows) => etaTrend(rows.filter((r) => r.gcl_progress_total > 0), GCL_KEYS).perHour),
+    cpu: prevOf((rows) => {
+      const avg = rows.some((r) => Number.isFinite(r.metrics?.cpuAvg));
+      return rows.map((r) => [Number(r.ts), Number(avg ? r.metrics?.cpuAvg : r.cpu_used)]);
+    }),
+    energy: prevOf((rows) => rows.map((r) => [Number(r.ts), Number(r.metrics?.energy_banked ?? NaN)])),
+    credits: prevOf((rows) => rows.map((r) => [Number(r.ts), Number(r.credits)])),
+  }));
+
   const focusMetrics = computed(() => {
     const g = data.value?.cpu?.gates || {};
+    const prev = prevSeries.value;
     return [
-      { key: 'gcl', label: 'GCL', title: 'GCL progress an hour', note: 'rolling rate', data: gclSeries.value, format: (v) => `${fmtCompact(v)}/h`, axis: (v) => fmtCompact(v) },
+      { key: 'gcl', label: 'GCL', title: 'GCL progress an hour', note: 'rolling rate', data: gclSeries.value, prev: prev.gcl, format: (v) => `${fmtCompact(v)}/h`, axis: (v) => fmtCompact(v) },
       {
         key: 'cpu', label: 'CPU', title: 'CPU a tick', note: 'the bot\'s 100-tick average',
-        data: cpuSeries.value, format: (v) => Number(v).toFixed(2), axis: (v) => Number(v).toFixed(0),
+        data: cpuSeries.value, prev: prev.cpu, format: (v) => Number(v).toFixed(2), axis: (v) => Number(v).toFixed(0),
         lines: [
           { y: cpuTarget.value, label: `target ${cpuTarget.value}: remote spawning stops above` },
           { y: cpuLimit.value, label: `limit ${cpuLimit.value}`, tone: 'critical' },
@@ -358,12 +379,12 @@ export function useColonyStatus(colony, { viewName = (v) => v } = {}) {
       },
       {
         key: 'energy', label: 'Energy', title: 'Energy banked a tick', note: 'income less spending',
-        data: energySeries.value, format: (v) => `${fmtSigned(v, (n) => n.toFixed(1))}/t`, axis: (v) => Number(v).toFixed(0),
+        data: energySeries.value, prev: prev.energy, format: (v) => `${fmtSigned(v, (n) => n.toFixed(1))}/t`, axis: (v) => Number(v).toFixed(0),
         lines: [{ y: 0, label: 'break-even' }],
       },
       {
         key: 'credits', label: 'Credits', title: 'Credits', note: 'market balance, changing trade by trade', step: true,
-        data: creditSeries.value, format: (v) => fmtInt(v), axis: (v) => fmtCompact(v),
+        data: creditSeries.value, prev: prev.credits, format: (v) => fmtInt(v), axis: (v) => fmtCompact(v),
         lines: [{ y: CREDIT_FLOOR, label: '1M reserve: mineral buying stops below', tone: 'critical' }],
       },
     ];

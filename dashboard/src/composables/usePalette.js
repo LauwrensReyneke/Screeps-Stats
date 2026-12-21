@@ -17,7 +17,8 @@ export const SECTION_LABELS = {
   'sec-minerals': ['economy', 'Minerals'], 'sec-policy': ['economy', 'Room policy'], 'sec-buffers': ['economy', 'Buffers'],
   'sec-remote': ['economy', 'Remote mining'], 'sec-colony': ['economy', 'Colony over time'],
   'sec-sysover': ['systems', 'Systems overview'], 'sec-cpu': ['systems', 'CPU'], 'sec-cpumap': ['systems', 'Where CPU went, over time'],
-  'sec-waste-cpu': ['systems', 'CPU lost (waste)'], 'sec-intents': ['systems', 'Intents and logic by role'], 'sec-memory': ['systems', 'Memory'],
+  'sec-waste-cpu': ['systems', 'CPU lost (waste)'], 'sec-branches': ['systems', 'Creep logic by branch (deploys)'],
+  'sec-size': ['systems', 'Memory, creeps and CPU a creep over time'], 'sec-intents': ['systems', 'Intents and logic by role'], 'sec-memory': ['systems', 'Memory'],
   'sec-impact': ['controls', 'Did it help?'],
   'sec-mig': ['layout', 'Migration'], 'sec-left': ['layout', 'What is left to move'], 'sec-migtime': ['layout', 'Migration over time'], 'sec-map': ['layout', 'Room map'],
 };

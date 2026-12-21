@@ -102,7 +102,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, provide, reactive, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, provide, reactive, ref, watch } from 'vue';
 import { faPlugCircleXmark, faClockRotateLeft, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import AppHeader from './components/AppHeader.vue';
 import AttentionQueue from './components/AttentionQueue.vue';
@@ -115,12 +115,6 @@ import RoomDrawer from './components/RoomDrawer.vue';
 import CommandPalette from './components/CommandPalette.vue';
 import StrategyConfirm from './components/StrategyConfirm.vue';
 import OverviewView from './views/OverviewView.vue';
-import RoomsView from './views/RoomsView.vue';
-import GrowthView from './views/GrowthView.vue';
-import EconomyView from './views/EconomyView.vue';
-import SystemsView from './views/SystemsView.vue';
-import ActControlsView from './views/ActControlsView.vue';
-import ActLayoutView from './views/ActLayoutView.vue';
 import { useColonyData, RANGES } from './composables/useColonyData.js';
 import { useColonyStatus } from './composables/useColonyStatus.js';
 import { useViewSummaries } from './composables/useViewSummaries.js';
@@ -150,9 +144,17 @@ const VIEWS = [
     blurb: 'Each room\'s modular plan, what moving onto it costs, and where its rebuild stands. Pick a room to see the map.' },
 ];
 const VIEW_KEYS = VIEWS.map((v) => v.key);
+// The Overview is in the first load; each other view loads when first opened
+// (one chunk each), so the page starts with what it shows.
+const lazy = (load) => defineAsyncComponent({ loader: load, delay: 120 });
 const VIEW_COMPONENTS = {
-  overview: OverviewView, rooms: RoomsView, growth: GrowthView, economy: EconomyView,
-  systems: SystemsView, controls: ActControlsView, layout: ActLayoutView,
+  overview: OverviewView,
+  rooms: lazy(() => import('./views/RoomsView.vue')),
+  growth: lazy(() => import('./views/GrowthView.vue')),
+  economy: lazy(() => import('./views/EconomyView.vue')),
+  systems: lazy(() => import('./views/SystemsView.vue')),
+  controls: lazy(() => import('./views/ActControlsView.vue')),
+  layout: lazy(() => import('./views/ActLayoutView.vue')),
 };
 
 // ── where we are: the URL hash (lib/route.js) ──────────────────────────────
@@ -196,7 +198,13 @@ function goTo(v, section = null) {
 async function jumpTo(id) {
   route.section = id;
   await nextTick();
-  const el = document.getElementById(id);
+  // A view loads when first opened (its own chunk): wait for the section to
+  // be drawn, up to about two seconds.
+  let el = document.getElementById(id);
+  for (let i = 0; !el && i < 120; i++) {
+    await new Promise((r) => requestAnimationFrame(r));
+    el = document.getElementById(id);
+  }
   if (!el) return;
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });

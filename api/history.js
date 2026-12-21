@@ -7,6 +7,7 @@
 //   since   (number)  — unix ms; 0 = all history
 //   points  (number)  — target point count; rows are folded into time buckets
 //   scope   ('rooms') — every room's series in one response
+//   until   (number)  — unix ms; the range's end (default now), for a previous period
 //
 //   GET /api/history?since=1700000000000&points=240
 //   GET /api/history?since=1700000000000&points=120&scope=rooms
@@ -69,10 +70,12 @@ export default async function handler(req, res) {
   if (pointsStr !== undefined) {
     const points = Math.max(10, Math.min(Number(pointsStr) || 240, MAX_POINTS));
     const sinceMs = Number(sinceStr) || 0;
+    // until: the range's end (a previous period, for comparison); now by default.
+    const untilMs = Number(req.query.until) || Date.now();
     try {
       const result = scope === 'rooms'
-        ? await queryRoomsRange({ since: sinceMs, points })
-        : await queryRange({ since: sinceMs, points });
+        ? await queryRoomsRange({ since: sinceMs, until: untilMs, points })
+        : await queryRange({ since: sinceMs, until: untilMs, points });
       res.setHeader('Cache-Control', 's-maxage=10, stale-while-revalidate=30');
       res.status(200).json(result);
     } catch (err) {

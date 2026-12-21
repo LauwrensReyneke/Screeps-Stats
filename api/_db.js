@@ -114,6 +114,13 @@ function applySchema(db) {
 
   // v3: colony metrics over time (boosts, chemistry, deficit, energy, remote).
   ensureColumn(db, 'snapshots', "metrics_json TEXT NOT NULL DEFAULT '{}'");
+  // Which deploy each frame came from (bot CPU-32), and its creep CPU by
+  // branch (bot lib.profile): logic a run and CPU a tick, for trends and
+  // for judging a deploy.
+  ensureColumn(db, 'snapshots', 'build_sha TEXT');
+  ensureColumn(db, 'snapshots', 'build_subject TEXT');
+  ensureColumn(db, 'snapshots', 'build_at INTEGER');
+  ensureColumn(db, 'snapshots', "profile_json TEXT NOT NULL DEFAULT '{}'");
 
   // v5: what the dashboard changed in the game, and when (api/action), so a
   // change can be set beside what followed it.
@@ -199,6 +206,36 @@ function safeJson(value, fallback = {}) {
  * numeric only (averaged per key when points are folded); a key the frame
  * cannot supply is left out, not zeroed.
  */
+/**
+ * Creep CPU by branch, flat for averaging: `role:label|logic` is logic a run,
+ * `role:label|tick` CPU a tick (bot lib.profile top), and `role|logic` a
+ * role's own logic a tick (CPU-27 accounting).
+ */
+export function profileOf(s) {
+  const p = s.global?.profile;
+  const out = {};
+  if (!p) return out;
+  for (const t of p.top || []) {
+    if (Number.isFinite(t.logicPerRun)) out[`${t.key}|logic`] = t.logicPerRun;
+    if (Number.isFinite(t.perTick)) out[`${t.key}|tick`] = t.perTick;
+  }
+  for (const a of p.accounting || []) if (Number.isFinite(a.logic)) out[`${a.role}|logic`] = a.logic;
+  return out;
+}
+
+/**
+ * The deploys in a run of snapshot rows, oldest first: each commit once, at
+ * its deploy time when known (else the first frame from it).
+ */
+export function deploysIn(rows, from = 0, to = Infinity) {
+  const seen = new Map();
+  for (const r of rows) {
+    if (!r.build_sha || seen.has(r.build_sha)) continue;
+    seen.set(r.build_sha, { sha: r.build_sha, subject: r.build_subject || null, ts: Number(r.build_at) || r.ts });
+  }
+  return [...seen.values()].filter((d) => d.ts >= from && d.ts <= to).sort((a, b) => a.ts - b.ts);
+}
+
 export function metricsOf(s) {
   const m = {};
   const put = (k, v) => { if (v !== null && v !== undefined && Number.isFinite(Number(v))) m[k] = Number(v); };
@@ -286,14 +323,16 @@ export async function persistSnapshot(stats) {
       gcl_level, gcl_progress, gcl_progress_total,
       credits, pixels,
       cpu_per_creep, memory_bytes,
-      roles_cpu_json, phases_json, metrics_json
+      roles_cpu_json, phases_json, metrics_json,
+      build_sha, build_subject, build_at, profile_json
     ) VALUES (
       @ts, @tick, @cpu_used, @cpu_limit, @cpu_bucket,
       @total_creeps, @total_rooms, @owned_rooms,
       @gcl_level, @gcl_progress, @gcl_progress_total,
       @credits, @pixels,
       @cpu_per_creep, @memory_bytes,
-      @roles_cpu_json, @phases_json, @metrics_json
+      @roles_cpu_json, @phases_json, @metrics_json,
+      @build_sha, @build_subject, @build_at, @profile_json
     )
   `);
 
@@ -345,6 +384,10 @@ export async function persistSnapshot(stats) {
       roles_cpu_json: JSON.stringify(s.roles || {}),
       phases_json: JSON.stringify(Object.fromEntries((s.phases || []).map((p) => [p.name, p.duration]))),
       metrics_json: JSON.stringify(metricsOf(s)),
+      build_sha: s.global?.build?.sha ?? null,
+      build_subject: s.global?.build?.subject ?? null,
+      build_at: s.global?.build?.at ?? null,
+      profile_json: JSON.stringify(profileOf(s)),
     });
 
     for (const room of s.rooms || []) {
@@ -558,7 +601,7 @@ function fold(rows, bucketMs, avgCols, lastCols, mapCols) {
     }
     for (const c of lastCols) point[c] = lastRow[c];
     for (const [col, name] of mapCols) {
-      if (name === 'metrics') {
+      if (name === 'metrics' || name === 'profile') {
         point[name] = averageByKey(group.map((r) => safeJson(r[col], {})));
         continue;
       }
@@ -587,7 +630,8 @@ export async function queryRange({ since = 0, until = Date.now(), points = 240 }
   const db = await openDb();
   const rows = db.prepare(`
     SELECT ts, ${[...GLOBAL_AVG, ...GLOBAL_LAST.filter((c) => c !== 'bucket_last')].join(', ')},
-           cpu_bucket AS bucket_last, roles_cpu_json, phases_json, metrics_json
+           cpu_bucket AS bucket_last, roles_cpu_json, phases_json, metrics_json,
+           build_sha, build_subject, build_at, profile_json
     FROM snapshots
     WHERE ts >= @since AND ts <= @until
     ORDER BY ts ASC
@@ -599,7 +643,9 @@ export async function queryRange({ since = 0, until = Date.now(), points = 240 }
   return {
     bucketMs,
     rows: fold(rows, bucketMs, GLOBAL_AVG, GLOBAL_LAST,
-      [['roles_cpu_json', 'roles_cpu'], ['phases_json', 'phases'], ['metrics_json', 'metrics']]),
+      [['roles_cpu_json', 'roles_cpu'], ['phases_json', 'phases'], ['metrics_json', 'metrics'], ['profile_json', 'profile']]),
+    // Each deploy in the range (bot CPU-32), at its deploy time.
+    deploys: deploysIn(rows, since, until),
   };
 }
 
@@ -666,6 +712,9 @@ function windowStats(rows, roomAgg, from, to) {
   out.msPerTick = ticks ? ms / ticks : null;
   const metrics = averageByKey(inWin.map((r) => safeJson(r.metrics_json, {})));
   for (const k of WEEK_METRICS) if (metrics[k] !== undefined) out[k] = metrics[k];
+  // Creep logic a run by branch (bot lib.profile): what a deploy moved.
+  const logic = averageByKey(inWin.map((r) => safeJson(r.profile_json, {})));
+  out.logic = Object.fromEntries(Object.entries(logic).filter(([k]) => k.endsWith('|logic')).map(([k, v]) => [k.slice(0, -6), v]));
   const rooms = roomAgg.filter((r) => r.ts >= from && r.ts < to);
   if (rooms.length) {
     out.upgradePerTick = rooms.reduce((s, r) => s + (Number(r.up) || 0), 0) / rooms.length;
@@ -692,7 +741,8 @@ export async function queryImpacts({ days = 7, hours = 6, now = Date.now() } = {
     .filter((a) => !(a.action === 'console' && a.args.dashboard));
   const from = since - span;
   const rows = db.prepare(`
-    SELECT ts, tick, cpu_used, cpu_bucket, total_creeps, owned_rooms, gcl_level, gcl_progress, gcl_progress_total, credits, metrics_json
+    SELECT ts, tick, cpu_used, cpu_bucket, total_creeps, owned_rooms, gcl_level, gcl_progress, gcl_progress_total, credits, metrics_json,
+           build_sha, build_subject, build_at, profile_json
     FROM snapshots WHERE ts >= ? AND ts <= ? ORDER BY ts ASC
   `).all(from, now);
   const roomAgg = db.prepare(`
@@ -702,12 +752,19 @@ export async function queryImpacts({ days = 7, hours = 6, now = Date.now() } = {
     GROUP BY s.id ORDER BY s.ts ASC
   `).all(from, now);
   db.close();
+  // Deploys count as changes too (bot CPU-32): what the code did, judged like
+  // a setting. The first commit seen has no deploy before it to compare with
+  // unless its deploy time is inside the window.
+  const deploys = deploysIn(rows, since, now).map((d) => ({
+    ts: d.ts, action: 'deploy', args: { sha: d.sha }, expression: `deploy ${d.sha}${d.subject ? `: ${d.subject}` : ''}`,
+  }));
+  const all = [...changes, ...deploys].sort((a, b) => a.ts - b.ts);
   return {
     hours,
-    changes: changes.map((c) => {
+    changes: all.map((c) => {
       const end = Math.min(now, c.ts + span);
       return {
-        ts: c.ts, source: c.action === 'console' ? 'console' : 'dashboard', action: c.action, expression: c.expression,
+        ts: c.ts, source: c.action === 'deploy' ? 'deploy' : c.action === 'console' ? 'console' : 'dashboard', action: c.action, expression: c.expression,
         afterHours: Math.max(0, (end - c.ts) / 3_600_000),
         before: windowStats(rows, roomAgg, c.ts - span, c.ts),
         after: windowStats(rows, roomAgg, c.ts, end + 1),

@@ -1,9 +1,11 @@
-// What happened, and when, for marking on the time charts: settings changed,
-// rebuilds moved a stage, levels gained. Cause beside effect.
+// What happened, and when, for marking on the time charts: deploys of the
+// bot's code, settings changed, rebuilds moved a stage, levels gained. Cause
+// beside effect.
 
 import { msPerTick } from './derive.js';
 
 export const EVENT_KINDS = {
+  deploy: { label: 'Deploy', color: '#2a78d6' },
   setting: { label: 'Setting', color: '#6366f1' },
   rebuild: { label: 'Rebuild', color: '#0ea5e9' },
   level: { label: 'Level', color: '#10b981' },
@@ -12,8 +14,13 @@ export const EVENT_KINDS = {
 /**
  * @returns {{ ts: number, label: string, kind: string, room?: string }[]} oldest first
  */
-export function collectEvents({ data, history = [], roomSeries = {}, actions = [], since = 0 }) {
+export function collectEvents({ data, history = [], roomSeries = {}, actions = [], deploys = [], since = 0 }) {
   const out = [];
+  // Each deploy of the bot's code (bot CPU-32), at its deploy time.
+  for (const d of deploys) {
+    if (!d || !d.sha) continue;
+    out.push({ ts: Number(d.ts), kind: 'deploy', label: `deploy ${d.sha}`, detail: d.subject || '' });
+  }
   // GCL levels.
   for (let i = 1; i < history.length; i++) {
     if (history[i].gcl_level > history[i - 1].gcl_level) out.push({ ts: Number(history[i].ts), kind: 'level', label: `GCL ${history[i].gcl_level}` });

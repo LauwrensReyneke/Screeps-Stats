@@ -307,6 +307,18 @@ function normalizeStats(raw, fallbackShard) {
     };
   }
 
+  // Which deploy is live (bot CPU-32): its commit, subject and deploy time,
+  // and the tick this global was loaded (a deploy, or the server's reset).
+  if (rawGlobal.build && typeof rawGlobal.build === 'object') {
+    const b = rawGlobal.build;
+    global.build = {
+      sha: typeof b.sha === 'string' ? b.sha.slice(0, 12) : null,
+      subject: typeof b.subject === 'string' ? b.subject.slice(0, 160) : null,
+      at: num(b.at, 0) || null,
+      loaded: num(b.loaded, 0) || null,
+    };
+  }
+
   // The strategy settings in force (bot lib.strategy, OPS-01).
   if (rawGlobal.strategy && typeof rawGlobal.strategy === 'object' && rawGlobal.strategy.values) {
     const st = rawGlobal.strategy;

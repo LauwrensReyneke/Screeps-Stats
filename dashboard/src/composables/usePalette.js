@@ -34,7 +34,7 @@ export function usePalette({ views, colony, status, summaries, go, goTo, openRoo
       items.push({ id: `sec-${id}`, kind: 'section', label, sub: views.find((x) => x.key === v)?.label, icon: faDoorOpen, keywords: id.includes('waste') ? 'waste lost leak' : '', run: () => goTo(v, id) });
     }
     for (const r of colony.rooms.value) {
-      const h = r.owned ? roomHealth(r) : null;
+      const h = r.owned ? roomHealth(r, colony.roomSeries.value[r.name]) : null;
       items.push({
         id: `room-${r.name}`, kind: 'room', label: r.name, icon: faTableCells, status: h?.level,
         sub: r.owned ? `RCL ${r.rcl} · ${h.reasons[0]?.text || 'healthy'}` : 'remote or scouted room',

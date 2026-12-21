@@ -60,7 +60,7 @@ export function buildSummary({ data, history = [], roomSeries = {}, range = '', 
   const waste = wasteReport(d, { avgCpu: avg, history });
   const migration = migrationReport(d, roomSeries, now);
 
-  const health = owned.map((r) => ({ r, h: roomHealth(r) }));
+  const health = owned.map((r) => ({ r, h: roomHealth(r, roomSeries[r.name]) }));
   const roomsLevel = health.reduce((l, x) => worst(l, x.h.level), 'good');
 
   const status = {

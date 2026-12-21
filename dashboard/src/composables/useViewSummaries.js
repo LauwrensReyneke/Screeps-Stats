@@ -21,8 +21,8 @@ export function useViewSummaries(colony, status) {
     const owned = ownedRooms.value;
     if (!owned.length) return [];
     const n = owned.length;
-    const healthy = owned.filter((r) => roomHealth(r).level === 'good').length;
-    const firstIssue = owned.map((r) => ({ r, h: roomHealth(r) })).find((x) => x.h.level !== 'good');
+    const healthy = owned.filter((r) => roomHealth(r, roomSeries.value[r.name]).level === 'good').length;
+    const firstIssue = owned.map((r) => ({ r, h: roomHealth(r, roomSeries.value[r.name]) })).find((x) => x.h.level !== 'good');
     const bank = owned.reduce((sum, r) => sum + storedEnergy(r), 0);
     const deltas = owned.map((r) => {
       const sr = roomSeries.value[r.name];
@@ -150,7 +150,7 @@ export function useViewSummaries(colony, status) {
     const d = data.value;
     if (!d) return null;
     if (v === 'rooms') {
-      const flagged = ownedRooms.value.map((r) => ({ r, h: roomHealth(r) })).filter((x) => x.h.level !== 'good');
+      const flagged = ownedRooms.value.map((r) => ({ r, h: roomHealth(r, roomSeries.value[r.name]) })).filter((x) => x.h.level !== 'good');
       return {
         status: s.roomsStatus.value,
         headline: flagged.length ? `${plural(flagged.length, 'room')} of ${ownedRooms.value.length} to look at` : `All ${ownedRooms.value.length} rooms healthy`,

@@ -217,7 +217,7 @@ const cells = computed(() => {
       const r = cell.room;
       const hostile = (r?.hostiles || 0) > 0;
       if (cell.kind === 'owned') {
-        const h = roomHealth(r);
+        const h = roomHealth(r, props.roomSeries[r.name]);
         const m = measure(r);
         const health = by.value === 'health';
         const fill = health ? HEALTH[h.level].fill : m.warn ? tint('amber', 0.2 + 0.6 * m.t) : tint('indigo', 0.1 + 0.8 * m.t);
@@ -295,7 +295,7 @@ const links = computed(() => linkList.value
 // Owned rooms that are not OK, worst first.
 const RANK = { critical: 0, warning: 1 };
 const attention = computed(() => props.rooms.filter((r) => r.owned)
-  .map((r) => ({ name: r.name, h: roomHealth(r) }))
+  .map((r) => ({ name: r.name, h: roomHealth(r, props.roomSeries[r.name]) }))
   .filter((x) => x.h.level !== 'good')
   .sort((a, b) => RANK[a.h.level] - RANK[b.h.level] || a.name.localeCompare(b.name))
   .map((x) => ({ name: x.name, level: x.h.level, why: x.h.reasons.map((r) => r.text).join(', ') })));

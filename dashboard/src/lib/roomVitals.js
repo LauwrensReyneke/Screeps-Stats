@@ -1,24 +1,31 @@
-// Each room against each vital, as status cells: the rooms table's "Vitals"
-// columns (the health matrix that was a panel of its own until 2026-12-19).
-// Pure, so the thresholds are tested.
+// Each room against each vital, as cells: the rooms table's "Vitals" columns.
 //
-//   Spawn       extensions and spawns filled: under 30% Act, under 70% Watch
-//   Bank        storage + terminal: starved Act, deficit Watch
-//   Trend       bank change over the range: falling by more than a tenth Watch
-//   Controller  RCL8: the rate held against the cap (none Act, under it Watch);
-//               below: progress to the next level
-//   Harvest     what the sources gave against capacity (bot ECO-37)
+// One set of rules with the room's own state (lib/health.js): a cell turns
+// Watch or Act only for a cause the room's state counts, so a room never
+// reads OK beside a red cell. Judged vitals show OK otherwise; context
+// measures (bank trend, harvest, CPU against the median) print their value
+// without a fault colour, since none of them alone is a room to act on.
+//
+//   Spawn       spawn energy held over the last hour (one frame is a moment:
+//               a room spending on a creep drains it): Watch under 30%
+//   Bank        storage + terminal: starved or in deficit, Watch
+//   Trend       bank change over the range (context)
+//   Controller  decaying Act; RCL8 upgrading stopped although the budget
+//               allows it, Watch; held under the cap by its budget is the
+//               energy lever's (context, printed against the cap)
+//   Harvest     what the sources gave against capacity (context, bot ECO-37)
 //   Towers      energy per tower: under 500 Watch, Act under attack
-//   CPU         the room's CPU: over twice the colony median Watch
+//   CPU         the room's CPU against the colony median (context)
 //   Threat      hostiles: attacking Act, present Watch
 
-import { storedEnergy, bankDelta, isStarved, towerFill, upgradeStats, atCap, GAP_WARN, TOWERS_READY, RCL8_CAP } from './derive.js';
+import { storedEnergy, bankDelta, towerFill, upgradeStats, RCL8_CAP } from './derive.js';
+import { roomHealth, heldSpawnFill, worst } from './health.js';
 
 export const VITAL_COLS = [
-  { key: 'spawn', label: 'Spawn', title: 'Spawn energy filled' },
+  { key: 'spawn', label: 'Spawn', title: 'Spawn energy filled, held over the last hour' },
   { key: 'bank', label: 'Bank', title: 'Storage + terminal energy' },
   { key: 'trend', label: 'Trend', title: 'Bank change over the range' },
-  { key: 'ctl', label: 'Controller', title: 'Upgrade rate (RCL8) or progress to the next level' },
+  { key: 'ctl', label: 'Controller', title: 'Upgrade rate held (RCL8) or progress to the next level' },
   { key: 'harvest', label: 'Harvest', title: 'Harvested against source capacity', needsCap: true },
   { key: 'towers', label: 'Towers', title: 'Energy per tower' },
   { key: 'cpu', label: 'CPU', title: 'Room CPU' },
@@ -42,42 +49,47 @@ export function medianRoomCpu(rooms) {
 
 /**
  * One room's cells: { [key]: { v, text, status, note? } | null } (null: not
- * measured for this room).
+ * measured for this room). status is good | warning | critical for a judged
+ * vital, none for a context measure.
  */
 export function roomVitals(r, { series = [], ledger = {}, medianCpu = 0 } = {}) {
-  const fill = r.energyCapacity ? r.energy / r.energyCapacity : null;
+  const h = roomHealth(r, series);
+  // A judged vital's state: the worst of the room's reasons with its cause.
+  const stateOf = (key) => h.reasons.filter((x) => x.key === key).reduce((l, x) => worst(l, x.level), 'good');
+  const why = (key) => h.reasons.filter((x) => x.key === key).map((x) => x.text).join(', ');
+
+  const spawn = heldSpawnFill(r, series);
   const stored = storedEnergy(r);
   const delta = bankDelta(series);
   const tf = towerFill(r);
   const cpu = Number(r.cpuTotal) || 0;
   const out = {
-    spawn: fill === null ? null : { v: fill, text: pct(fill), status: fill >= 0.7 ? 'good' : fill >= 0.3 ? 'warning' : 'critical' },
-    bank: { v: stored, text: compact(stored), status: isStarved(r) ? 'critical' : r.policy === 'deficit' ? 'warning' : 'good', note: r.policy || '' },
-    trend: delta === null ? null : { v: delta, text: signed(delta), status: delta < 0 && -delta > Math.max(1000, stored * 0.1) ? 'warning' : 'good' },
-    towers: tf === null ? null : { v: tf, text: compact(Math.round(tf)), status: tf < TOWERS_READY ? (r.hostiles > 0 ? 'critical' : 'warning') : 'good', note: `${r.towerCount} tower${r.towerCount === 1 ? '' : 's'}` },
-    cpu: { v: cpu, text: cpu.toFixed(1), status: medianCpu && cpu > medianCpu * 2 ? 'warning' : 'good', note: `median ${medianCpu.toFixed(1)}` },
-    threat: { v: r.hostiles || 0, text: r.hostiles ? String(r.hostiles) : '—', status: r.hostileOffence > 0 ? 'critical' : r.hostiles > 0 ? 'warning' : 'good' },
+    spawn: spawn.fill === null ? null : {
+      v: spawn.fill, text: pct(spawn.fill), status: stateOf('spawn'),
+      note: [spawn.held ? 'median over the last hour' : 'this moment (not enough history to judge)', why('spawn')].filter(Boolean).join(' · '),
+    },
+    bank: { v: stored, text: compact(stored), status: stateOf('bank'), note: why('bank') || r.policy || '' },
+    trend: delta === null ? null : { v: delta, text: signed(delta), status: 'none', note: 'change over the range' },
+    towers: tf === null ? null : { v: tf, text: compact(Math.round(tf)), status: stateOf('towers'), note: `${r.towerCount} tower${r.towerCount === 1 ? '' : 's'}` },
+    cpu: { v: cpu, text: cpu.toFixed(1), status: 'none', note: `colony median ${medianCpu.toFixed(1)}${medianCpu && cpu > medianCpu * 2 ? ', over twice it' : ''}` },
+    threat: { v: r.hostiles || 0, text: r.hostiles ? String(r.hostiles) : '—', status: stateOf('threat') },
   };
   if (r.rcl >= 8) {
-    // Held over the last few points, not the frame's 20 ticks (an upgrader
-    // being replaced reads as 0); gaps noted.
     const u = upgradeStats(r, series);
-    const gaps = u.gapShare !== null && u.gapShare >= GAP_WARN ? `, stopped ${pct(u.gapShare)} of the range` : '';
     out.ctl = {
-      v: u.recent, text: `${u.recent.toFixed(0)}/${RCL8_CAP}`,
-      status: atCap(u.recent) && !gaps ? 'good' : u.recent < 1 ? 'critical' : 'warning',
-      note: `upgrade a tick against the cap${u.usual !== null ? `, usually ${u.usual.toFixed(0)}` : ''}${gaps}`,
+      v: u.recent, text: `${u.recent.toFixed(0)}/${RCL8_CAP}`, status: stateOf('ctl'),
+      note: [why('ctl'), `held over the last hour${u.usual !== null ? `, usually ${u.usual.toFixed(0)}` : ''}`, r.budget ? `budget allows ${Number(r.budget.allowance).toFixed(1)}` : null].filter(Boolean).join(' · '),
     };
   } else {
     const share = r.controllerProgressTotal ? r.controllerProgress / r.controllerProgressTotal : 0;
-    out.ctl = { v: share, text: pct(share), status: 'good', note: `to RCL ${r.rcl + 1}` };
+    out.ctl = { v: share, text: pct(share), status: stateOf('ctl'), note: why('ctl') || `to RCL ${r.rcl + 1}` };
   }
   if (r.harvestCap) {
     const harvest = Number(ledger[r.name]?.harvest) || 0;
     const share = harvest / r.harvestCap;
-    out.harvest = { v: share, text: pct(Math.min(1, share)), status: share >= 0.9 ? 'good' : share >= 0.7 ? 'warning' : 'critical', note: `${harvest.toFixed(1)} of ${r.harvestCap}/t` };
+    out.harvest = { v: share, text: pct(Math.min(1, share)), status: 'none', note: `${harvest.toFixed(1)} of ${r.harvestCap}/t` };
   } else {
     out.harvest = null;
   }
-  return out;
+  return { cells: out, level: h.level };
 }

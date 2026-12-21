@@ -116,7 +116,7 @@
                     class="inline-flex h-7 min-w-[3.5rem] items-center justify-center rounded px-1.5 text-xs font-medium"
                     :class="CELL[t.vitals[c.key].status] || CELL.good"
                     :title="`${c.title}: ${t.vitals[c.key].text}${t.vitals[c.key].note ? ` · ${t.vitals[c.key].note}` : ''} · ${STATUS_WORD[t.vitals[c.key].status] || ''}`"
-                  >{{ t.vitals[c.key].text }}<span v-if="t.vitals[c.key].status !== 'good'" class="sr-only"> ({{ STATUS_WORD[t.vitals[c.key].status] }})</span></span>
+                  >{{ t.vitals[c.key].text }}<span v-if="t.vitals[c.key].status === 'warning' || t.vitals[c.key].status === 'critical'" class="sr-only"> ({{ STATUS_WORD[t.vitals[c.key].status] }})</span></span>
                   <span v-else class="text-slate-300">—</span>
                 </td>
               </template>
@@ -213,7 +213,9 @@ const emit = defineEmits(['open', 'all', 'update:sort']);
 
 const uid = `rooms-${Math.random().toString(36).slice(2, 8)}`;
 const MODES = [{ key: 'summary', label: 'Summary' }, { key: 'vitals', label: 'Vitals' }];
+// Judged vitals take the room's own states; context measures print plain.
 const CELL = {
+  none: 'text-slate-600',
   good: 'bg-slate-500/[0.08] text-slate-700',
   warning: 'bg-amber-500/30 text-amber-800',
   critical: 'bg-rose-500/90 text-snow',
@@ -267,7 +269,7 @@ function controller(r) {
 }
 
 const rows = computed(() => listed.value.map((room) => {
-  const h = roomHealth(room);
+  const h = roomHealth(room, props.roomSeries[room.name]);
   const flag = props.flags[room.name];
   return {
     room,
@@ -282,7 +284,7 @@ const rows = computed(() => listed.value.map((room) => {
     missing: room.owned ? roleChips(room).filter((c) => c.missing).map((c) => c.label.toLowerCase()) : [],
     ctl: controller(room),
     rebuilding: ['staging', 'deconstructing', 'rebuilding'].includes(room.layout?.stage),
-    vitals: isVitals.value && room.owned ? roomVitals(room, { series: props.roomSeries[room.name], ledger: props.ledger, medianCpu: medianCpu.value }) : null,
+    vitals: isVitals.value && room.owned ? roomVitals(room, { series: props.roomSeries[room.name], ledger: props.ledger, medianCpu: medianCpu.value }).cells : null,
   };
 }));
 
@@ -308,7 +310,7 @@ function sortBy(key) {
   else localSort.value = next;
 }
 
-const RANK = { good: 0, warning: 1, critical: 2 };
+const RANK = { none: 0, good: 0, warning: 1, critical: 2 };
 const SORTERS = {
   name: (t) => t.room.name,
   status: (t) => LEVEL_RANK[t.level] * 100 + t.reasons.length + (t.why ? 0.5 : 0),

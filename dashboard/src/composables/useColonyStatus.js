@@ -132,7 +132,7 @@ export function useColonyStatus(colony, { viewName = (v) => v } = {}) {
   const factors = computed(() => limitingFactors(scoped.value));
   const energyLever = computed(() => factors.value.find((f) => f.key === 'energy') || null);
   const underCap = computed(() => underCapRooms(ownedRooms.value).length);
-  const roomLevels = computed(() => ownedRooms.value.map((r) => roomHealth(r).level));
+  const roomLevels = computed(() => ownedRooms.value.map((r) => roomHealth(r, roomSeries.value[r.name]).level));
   const roomsStatus = computed(() => roomLevels.value.reduce((l, x) => worst(l, x), 'good'));
   const roomsFlagged = computed(() => roomLevels.value.filter((l) => l !== 'good').length);
   const energyStatus = computed(() => {
@@ -375,7 +375,7 @@ export function useColonyStatus(colony, { viewName = (v) => v } = {}) {
     tick: data.value.tick || 0,
     alerts: alerts.value,
     rooms: ownedRooms.value,
-    levels: Object.fromEntries(ownedRooms.value.map((r) => [r.name, roomHealth(r).level])),
+    levels: Object.fromEntries(ownedRooms.value.map((r) => [r.name, roomHealth(r, roomSeries.value[r.name]).level])),
     gcl: { level: data.value.global?.gcl?.level || 0, perHour: gclEta.value?.perHour || null },
     settings: data.value.global?.strategy?.values || null,
     migration: migration.value,
@@ -399,7 +399,7 @@ export function useColonyStatus(colony, { viewName = (v) => v } = {}) {
   // ── the room drawer's whole picture ──────────────────────────────────────
   function drawerExtrasFor(r) {
     if (!r || !r.owned) return null;
-    const h = roomHealth(r);
+    const h = roomHealth(r, roomSeries.value[r.name]);
     return {
       level: h.level,
       reasons: h.reasons.map((x) => x.text),

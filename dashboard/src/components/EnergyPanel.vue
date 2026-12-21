@@ -22,7 +22,7 @@
             class="seg flex items-center justify-center overflow-hidden text-2xs font-medium"
             :class="[seg.cls, lightFill(seg.cls) ? 'text-slate-800' : 'text-snow']"
             :style="{ width: `${seg.pct}%` }"
-            :title="`${seg.label}: ${fmt(seg.value)} / tick (${seg.pct.toFixed(0)}%)`"
+            :title="`${seg.label}: ${fmt(seg.value)} / tick (${fmtFixed(seg.pct, 0)}%)`"
           >
             <span v-if="seg.pct >= 9" class="truncate px-1">{{ seg.short }}</span>
           </div>
@@ -49,7 +49,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="r in rows" :key="r.name" class="border-t border-slate-200">
+          <tr v-for="r in rows" :key="r.name" class="cursor-pointer border-t border-slate-200 hover:bg-slate-50" @click="$emit('open', r.name)">
             <td class="font-mono text-xs py-2 pr-3 font-medium text-slate-900">{{ r.name }}</td>
             <td class="py-2 pr-3 text-right tabular-nums">{{ fmt(r.in) }}</td>
             <td class="py-2 pr-3">
@@ -58,13 +58,16 @@
                   v-for="seg in r.segments" :key="seg.key"
                   class="seg" :class="seg.cls"
                   :style="{ width: `${seg.pct}%` }"
-                  :title="`${seg.label}: ${fmt(seg.value)} / tick (${seg.pct.toFixed(0)}%)`"
+                  :title="`${seg.label}: ${fmt(seg.value)} / tick (${fmtFixed(seg.pct, 0)}%)`"
                 ></div>
               </div>
             </td>
-            <td class="py-2 pr-3 text-right tabular-nums" :class="r.upgradeShare < 0.3 ? 'text-rose-600' : 'text-slate-900'">
-              {{ (r.upgradeShare * 100).toFixed(0) }}%
-            </td>
+            <!-- An RCL8 room should feed its controller; below RCL8 a low share
+                 is a room still paying for its own growth, not a fault. -->
+            <td
+              class="py-2 pr-3 text-right tabular-nums" :class="r.rcl >= 8 && r.upgradeShare < 0.3 ? 'font-medium text-amber-700' : 'text-slate-900'"
+              :title="r.rcl >= 8 && r.upgradeShare < 0.3 ? 'An RCL8 room passing under 30% of its income to its controller' : undefined"
+            >{{ fmtPct(r.upgradeShare) }}</td>
             <!-- Unaccounted: small and noisy everywhere but a leak, so only a leak shows. -->
             <td class="py-2 text-right tabular-nums">
               <span v-if="Math.abs(r.other) > Math.max(5, r.in * 0.15)" class="text-amber-700" :title="'More than 15% of the room\'s income is unaccounted: a leak with no name yet'">{{ fmtSigned(r.other) }}</span>
@@ -82,15 +85,20 @@
 const lightFill = (cls) => /-(100|200|300)$/.test(cls);
 import { computed } from 'vue';
 import Panel from './Panel.vue';
+import { fmtPct, fmtFixed } from '../lib/format.js';
 
-const props = defineProps({ energy: { type: Object, default: null } });
+const props = defineProps({
+  energy: { type: Object, default: null },
+  // The rooms, for each row's level (an RCL8 room should feed its controller).
+  rooms: { type: Array, default: () => [] },
+});
+defineEmits(['open']);
 
-// Sources of energy, then its uses. Colours: violet is GCL, warm colours are
-// upkeep, blue is logistics.
+// Sources of energy, then its uses. Colour by role, not one hue each: income
+// is the accent's ramp (harvest strongest); of spending, upgrading (the goal)
+// is the accent and upkeep is grey; energy lost is amber, tower defence red,
+// banked green.
 const SOURCES = [
-// Colour by role, not one hue each: income is the accent's ramp (harvest
-// strongest); of spending, upgrading (the goal) is the accent and upkeep is
-// grey; energy lost is amber, tower defence red, banked green.
   { key: 'harvest', label: 'Harvest', short: 'harvest', cls: 'bg-indigo-600' },
   { key: 'remote', label: 'Remote mining', short: 'remote', cls: 'bg-indigo-400' },
   { key: 'received', label: 'Received', short: 'received', cls: 'bg-indigo-300' },
@@ -152,6 +160,7 @@ const rows = computed(() => Object.entries((props.energy && props.energy.rooms) 
     const inn = SOURCES.reduce((n, d) => n + Math.max(0, s[d.key] || 0), 0);
     return {
       name,
+      rcl: props.rooms.find((r) => r.name === name)?.rcl ?? null,
       in: v.in || 0,
       other: v.other || 0,
       upgradeShare: inn > 0 ? (v.upgrade || 0) / inn : 0,

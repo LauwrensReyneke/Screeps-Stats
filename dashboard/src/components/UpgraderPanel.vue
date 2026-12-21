@@ -25,7 +25,7 @@
         <tbody>
           <tr v-for="r in rows" :key="r.name" class="cursor-pointer border-t border-slate-200 hover:bg-slate-50" @click="$emit('open', r.name)">
             <td class="font-mono text-xs py-2 pr-3 font-medium text-slate-900">{{ r.name }} <span class="ml-1 font-mono text-2xs font-normal text-slate-400">RCL{{ r.rcl }}</span></td>
-            <td class="py-2 pr-3 text-right tabular-nums">{{ r.t ? r.t.upgraders.toFixed(1) : '—' }}</td>
+            <td class="py-2 pr-3 text-right tabular-nums">{{ r.t ? fmtFixed(r.t.upgraders, 1) : '—' }}</td>
             <td class="py-2 pr-3">
               <div v-if="r.t && r.t.shares.length" class="flex h-3 w-full gap-px overflow-hidden rounded bg-slate-100">
                 <div v-for="s in r.t.shares" :key="s.key" :class="s.cls" :style="{ width: `${s.share * 100}%` }" :title="`${s.label}: ${Math.round(s.share * 100)}%`"></div>
@@ -51,6 +51,7 @@
 </template>
 
 <script setup>
+import { fmtFixed } from '../lib/format.js';
 import { computed } from 'vue';
 import Panel from './Panel.vue';
 import { ACTS, upgraderTime, spawnBusy, SPAWN_BUSY_HIGH } from '../lib/activity.js';

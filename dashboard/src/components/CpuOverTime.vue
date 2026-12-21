@@ -32,17 +32,17 @@
               <span class="flex items-center gap-2">
                 <span class="size-2 shrink-0 rounded-full" :style="{ background: r.color }"></span>
                 <span class="truncate text-slate-900">{{ r.key }}</span>
-                <span v-if="r.spiky" class="rounded-md bg-amber-50 px-1.5 text-2xs text-amber-700" :title="`Peaks at ${r.peak.toFixed(2)}, over twice its ${r.avg.toFixed(2)} average: moments, not a habit`">spiky</span>
+                <span v-if="r.spiky" class="rounded-md bg-amber-50 px-1.5 text-2xs text-amber-700" :title="`Peaks at ${fmtFixed(r.peak, 2)}, over twice its ${fmtFixed(r.avg, 2)} average: moments, not a habit`">spiky</span>
               </span>
             </td>
             <td class="py-1.5 pr-3">
-              <svg viewBox="0 0 100 24" preserveAspectRatio="none" class="h-6 w-full overflow-visible" role="img" :aria-label="`${r.key}: from ${r.first.toFixed(2)} to ${r.last.toFixed(2)}, peak ${r.peak.toFixed(2)}`">
+              <svg viewBox="0 0 100 24" preserveAspectRatio="none" class="h-6 w-full overflow-visible" role="img" :aria-label="`${r.key}: from ${fmtFixed(r.first, 2)} to ${fmtFixed(r.last, 2)}, peak ${fmtFixed(r.peak, 2)}`">
                 <line x1="0" x2="100" :y1="r.avgY" :y2="r.avgY" class="stroke-slate-200" stroke-width="1" vector-effect="non-scaling-stroke" />
                 <polyline :points="r.points" fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" :style="{ stroke: r.color }" />
               </svg>
             </td>
-            <td class="py-1.5 pr-3 text-right text-slate-900">{{ r.avg.toFixed(2) }}</td>
-            <td class="py-1.5 pr-3 text-right text-slate-600">{{ r.peak.toFixed(2) }}</td>
+            <td class="py-1.5 pr-3 text-right text-slate-900">{{ fmtFixed(r.avg, 2) }}</td>
+            <td class="py-1.5 pr-3 text-right text-slate-600">{{ fmtFixed(r.peak, 2) }}</td>
             <td class="py-1.5 text-right">
               <!-- CPU up is worse: red; down green; under 0.05 flat. -->
               <span class="inline-flex items-center gap-0.5 text-xs font-medium" :class="Math.abs(r.change) < 0.05 ? 'text-slate-400' : r.change > 0 ? 'text-rose-600' : 'text-emerald-600'">
@@ -60,6 +60,7 @@
 </template>
 
 <script setup>
+import { fmtFixed } from '../lib/format.js';
 import { computed } from 'vue';
 import ApexChart from '../lib/charts.js';
 import { faArrowUp, faArrowDown, faMinus } from '@fortawesome/free-solid-svg-icons';

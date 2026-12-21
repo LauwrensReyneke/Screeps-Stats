@@ -46,8 +46,8 @@
                 {{ r.pausedFor.toLocaleString('en') }} ticks left<span v-if="r.strikes"> · {{ r.strikes }} failed in a row</span>
               </span>
             </td>
-            <td class="py-2 pr-3 text-right tabular-nums">{{ r.rate.toFixed(1) }}</td>
-            <td class="py-2 pr-3 text-right tabular-nums">{{ r.cpuRate.toFixed(2) }}</td>
+            <td class="py-2 pr-3 text-right tabular-nums">{{ fmtFixed(r.rate, 1) }}</td>
+            <td class="py-2 pr-3 text-right tabular-nums">{{ fmtFixed(r.cpuRate, 2) }}</td>
             <td class="py-2 pr-3 text-right tabular-nums" :class="r.epc !== null && r.epc < MIN_EPC ? 'text-rose-600' : 'text-slate-900'">
               {{ r.epc === null ? '—' : r.epc }}
             </td>
@@ -60,6 +60,7 @@
 </template>
 
 <script setup>
+import { fmtFixed } from '../lib/format.js';
 import { computed } from 'vue';
 import Panel from './Panel.vue';
 

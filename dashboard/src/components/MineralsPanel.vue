@@ -21,7 +21,7 @@
             <th class="py-1.5 pr-3 font-normal">Mineral</th>
             <th class="py-1.5 pr-3 text-right font-normal">Left</th>
             <th class="py-1.5 pr-3 text-right font-normal">Held / keep</th>
-            <th class="py-1.5 pr-3 text-right font-normal">Sold</th>
+            <th class="py-1.5 pr-3 text-right font-normal" title="Credits a day from selling this mineral, colony-wide: rooms with the same mineral share one figure">Sold, colony</th>
             <th class="py-1.5 font-normal">State</th>
           </tr>
         </thead>
@@ -36,10 +36,12 @@
               {{ r.amount ? fmtCompact(r.amount) : `back in ${regenText(r.regen)}` }}
             </td>
             <td class="py-2 pr-3 text-right tabular-nums text-slate-900">
-              {{ fmtCompact(r.stock) }}<span class="text-slate-400"> / {{ r.keep === null ? '?' : fmtCompact(r.keep) }}</span>
+              {{ fmtCompact(r.stock) }}<span class="text-slate-400"> / {{ fmtCompact(r.keep) }}</span>
             </td>
-            <td class="py-2 pr-3 text-right tabular-nums" :class="r.soldPerTick ? 'text-emerald-700' : 'text-slate-400'">
-              {{ r.soldPerTick ? perDay(r.soldPerTick) : '—' }}
+            <!-- Colony-wide per mineral: printed once, on the first room with it. -->
+            <td class="py-2 pr-3 text-right tabular-nums" :class="r.soldPerTick && !r.repeat ? 'text-emerald-700' : 'text-slate-400'">
+              <template v-if="r.repeat">{{ r.soldPerTick ? `as ${r.repeat}` : '—' }}</template>
+              <template v-else>{{ r.soldPerTick ? perDay(r.soldPerTick) : '—' }}</template>
             </td>
             <td class="py-2">
               <span class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs font-medium" :class="CHIP[r.level]">
@@ -58,7 +60,7 @@ import { computed } from 'vue';
 import { faCircleCheck, faTriangleExclamation, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 import { mineralRows } from '../lib/credits.js';
-import { fmtCompact, fmtDuration } from '../lib/format.js';
+import { fmtCompact, fmtDuration, fmtRate } from '../lib/format.js';
 
 const props = defineProps({
   rooms: { type: Array, default: () => [] },
@@ -70,9 +72,18 @@ defineEmits(['open']);
 const CHIP = { good: 'bg-emerald-50 text-emerald-700', warning: 'bg-amber-50 text-amber-700', neutral: 'bg-slate-100 text-slate-600' };
 const ICON = { good: faCircleCheck, warning: faTriangleExclamation, neutral: faCircleInfo };
 
-const rows = computed(() => mineralRows(props.rooms, props.flow));
+// The same mineral in several rooms shares one colony-wide sales figure: the
+// first room shows it, the rest point back to it.
+const rows = computed(() => {
+  const first = new Map();
+  return mineralRows(props.rooms, props.flow).map((r) => {
+    const repeat = first.get(r.type) || null;
+    if (!repeat) first.set(r.type, r.name);
+    return { ...r, repeat };
+  });
+});
 const regenText = (ticks) => (props.tickMs ? fmtDuration(ticks * props.tickMs) : `${fmtCompact(ticks)} ticks`);
-const perDay = (perTick) => (props.tickMs ? `${fmtCompact((perTick * 86_400_000) / props.tickMs)}/day` : `${perTick.toFixed(2)}/t`);
+const perDay = (perTick) => (props.tickMs ? `${fmtCompact((perTick * 86_400_000) / props.tickMs)}/day` : fmtRate(perTick, { digits: 2 }));
 const subtitle = computed(() => {
   const r = rows.value;
   if (!r.length) return 'not reported yet';

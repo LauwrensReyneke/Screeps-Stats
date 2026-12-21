@@ -60,8 +60,8 @@
                     <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
                       <div v-if="extras.budget">
                         <dt class="text-2xs text-slate-500">Budget</dt>
-                        <dd class="text-sm font-medium text-slate-900">{{ extras.budget.allowance.toFixed(1) }}/t</dd>
-                        <dd class="text-2xs text-slate-500">income {{ extras.budget.income.toFixed(1) }}, upkeep {{ extras.budget.upkeep.toFixed(1) }}</dd>
+                        <dd class="text-sm font-medium text-slate-900">{{ fmtFixed(extras.budget.allowance, 1) }}/t</dd>
+                        <dd class="text-2xs text-slate-500">income {{ fmtFixed(extras.budget.income, 1) }}, upkeep {{ fmtFixed(extras.budget.upkeep, 1) }}</dd>
                       </div>
                       <div v-if="extras.budget">
                         <dt class="text-2xs text-slate-500">Bank vs target</dt>
@@ -70,7 +70,7 @@
                       </div>
                       <div v-if="extras.waste">
                         <dt class="text-2xs text-slate-500">Energy lost</dt>
-                        <dd class="text-sm font-medium text-slate-900">{{ extras.waste.total.toFixed(1) }}/t</dd>
+                        <dd class="text-sm font-medium text-slate-900">{{ fmtFixed(extras.waste.total, 1) }}/t</dd>
                         <dd class="text-2xs text-slate-500">{{ wasteLine }}</dd>
                       </div>
                       <div v-if="extras.upgraders && extras.upgraders.upgradeShare !== null">
@@ -112,7 +112,7 @@
                       <div v-if="extras.waste && extras.waste.harvestShare !== null">
                         <dt class="text-2xs text-slate-500">Harvested</dt>
                         <dd class="text-sm font-medium text-slate-900">{{ Math.round(extras.waste.harvestShare * 100) }}%</dd>
-                        <dd class="text-2xs text-slate-500">{{ extras.waste.harvest.toFixed(1) }} of {{ extras.waste.cap }}/t</dd>
+                        <dd class="text-2xs text-slate-500">{{ fmtFixed(extras.waste.harvest, 1) }} of {{ extras.waste.cap }}/t</dd>
                       </div>
                     </dl>
 
@@ -180,7 +180,7 @@ import EmptyChart from './EmptyChart.vue';
 import Gauge from './Gauge.vue';
 import StatusPill from './StatusPill.vue';
 import { base, idOf, PALETTE, stableOptions } from '../lib/apex.js';
-import { fmtCompact, fmtDuration, fmtInt } from '../lib/format.js';
+import { fmtCompact, fmtDuration, fmtInt, fmtFixed } from '../lib/format.js';
 import { progressEta, usableBank, bankTargetOf, CONTROLLER_DOWNGRADE, RCL8_CAP } from '../lib/derive.js';
 
 const props = defineProps({

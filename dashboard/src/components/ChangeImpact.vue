@@ -17,7 +17,7 @@
         <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs font-medium" :class="CHIP[c.measuring ? 'neutral' : c.status]">
             <font-awesome-icon :icon="c.measuring ? faHourglassHalf : ICON[c.status]" class="text-[9px]" />
-            {{ c.measuring ? `measuring, ${c.afterHours.toFixed(1)} of ${c.hours}h` : c.verdict }}
+            {{ c.measuring ? `measuring, ${fmtFixed(c.afterHours, 1)} of ${c.hours}h` : c.verdict }}
           </span>
           <code class="font-mono text-xs text-slate-900">{{ c.label }}</code>
           <span class="text-xs text-slate-500"><span class="font-mono text-2xs">{{ fmtDateTime(c.ts) }}</span> · {{ c.source }}</span>
@@ -45,7 +45,7 @@ import { computed } from 'vue';
 import { faHourglassHalf, faCircleCheck, faTriangleExclamation, faCircleMinus, faArrowRight } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 import { impactList } from '../lib/impact.js';
-import { fmtDateTime } from '../lib/format.js';
+import { fmtDateTime, fmtFixed } from '../lib/format.js';
 
 const props = defineProps({ impacts: { type: Object, default: null } });
 

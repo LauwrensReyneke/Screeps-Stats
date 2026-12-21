@@ -17,12 +17,12 @@
           <div class="flex min-w-0 items-center gap-1.5">
             <font-awesome-icon :icon="r.icon" class="w-3.5 text-xs text-slate-400" />
             <span class="truncate text-sm font-medium text-slate-900">{{ r.label }}</span>
-            <span class="text-2xs tabular-nums text-slate-400">{{ r.runs.toFixed(0) }}</span>
+            <span class="text-2xs tabular-nums text-slate-400">{{ fmtFixed(r.runs, 0) }}</span>
           </div>
           <div class="flex h-2.5 gap-px overflow-hidden rounded-full bg-slate-100" :style="{ width: `${Math.max(2, (r.cpu / max) * 100)}%` }">
-            <div v-for="p in r.parts" :key="p.key" :class="p.cls" :style="{ width: `${p.share * 100}%` }" :title="`${p.label}: ${p.value.toFixed(2)} CPU a tick (${Math.round(p.share * 100)}%)`"></div>
+            <div v-for="p in r.parts" :key="p.key" :class="p.cls" :style="{ width: `${p.share * 100}%` }" :title="`${p.label}: ${fmtFixed(p.value, 2)} CPU a tick (${Math.round(p.share * 100)}%)`"></div>
           </div>
-          <div class="text-right text-sm font-medium tabular-nums text-slate-900" :title="`logic ${(r.logicPerRun * 1000).toFixed(0)} mCPU a run`">{{ r.cpu.toFixed(2) }}</div>
+          <div class="text-right text-sm font-medium tabular-nums text-slate-900" :title="`logic ${(r.logicPerRun * 1000).toFixed(0)} mCPU a run`">{{ fmtFixed(r.cpu, 2) }}</div>
         </div>
       </div>
       <ul class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
@@ -36,6 +36,7 @@
 </template>
 
 <script setup>
+import { fmtFixed } from '../lib/format.js';
 import { computed } from 'vue';
 import Panel from './Panel.vue';
 import { roleInfo } from '../lib/roles.js';

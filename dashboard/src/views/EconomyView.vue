@@ -3,7 +3,7 @@
        buffers and the colony over time. Energy lost (from the Waste view,
        2026-12-19) sits beside where the energy goes. -->
   <Fold id="sec-energy" title="Where the energy goes">
-    <EnergyPanel :energy="g?.energy || null" />
+    <EnergyPanel :energy="g?.energy || null" :rooms="colony.rooms.value" @open="openRoom" />
   </Fold>
   <Fold id="sec-waste-energy" title="Energy lost" :summary="summaries.foldSummary.value.wasteEnergy">
     <WasteView part="energy" :data="colony.scoped.value" :history="colony.history.value" :avgCpu="status.avgCpu.value" :tickMs="colony.tickMs.value" :rangeKey="range" @open-room="openRoom" />

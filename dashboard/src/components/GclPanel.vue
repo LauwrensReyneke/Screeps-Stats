@@ -21,10 +21,10 @@
       </div>
       <div class="xl:col-span-3">
         <div class="flex items-baseline justify-between">
-          <h3 class="text-sm font-medium text-slate-900">Controller progress per room</h3>
+          <h3 class="text-sm font-medium text-slate-900" title="Energy a tick into each controller, averaged over the range (stopped stretches count). Boosts turn the same energy into more progress.">Upgrade energy per room</h3>
           <div class="flex items-center gap-3 text-xs text-slate-500">
             <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full" :style="{ background: PALETTE.indigo }"></span>GCL focus</span>
-            <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full" :style="{ background: BAR_BOOSTED }"></span>boosted</span>
+            <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full" :style="{ background: boostedColor() }"></span>boosted</span>
             <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full" :style="{ background: BAR_PLAIN }"></span>other</span>
           </div>
         </div>
@@ -42,7 +42,8 @@ import Panel from './Panel.vue';
 import EmptyChart from './EmptyChart.vue';
 import { base, chrome, PALETTE, stableOptions } from '../lib/apex.js';
 import { fmtCompact } from '../lib/format.js';
-import { etaTrend } from '../lib/derive.js';
+import { etaTrend, RCL8_CAP } from '../lib/derive.js';
+import { isDark } from '../lib/theme.js';
 
 const props = defineProps({
   history: { type: Array, default: () => [] },
@@ -56,9 +57,12 @@ const props = defineProps({
   gclExport: { type: Array, default: () => [] },
 });
 
-const BAR_PLAIN = '#a1a1aa';
-// Boosted: a lighter step of the accent (GCL focus is the accent itself).
-const BAR_BOOSTED = '#93c5fd';
+// GCL focus is the accent; boosted a lighter step of it; the rest neutral.
+// Read when the chart is built, so a theme switch takes the dark steps.
+const BAR_PLAIN = PALETTE.muted;
+const BAR_BOOSTED_LIGHT = '#93c5fd';
+const BAR_BOOSTED_DARK = '#1e4f8a';
+const boostedColor = () => (isDark.value ? BAR_BOOSTED_DARK : BAR_BOOSTED_LIGHT);
 const KEYS = { progress: 'gcl_progress', total: 'gcl_progress_total', level: 'gcl_level' };
 
 const gclRows = computed(() => props.history.filter((r) => r.gcl_progress_total > 0));
@@ -67,11 +71,14 @@ const trend = computed(() => etaTrend(gclRows.value, KEYS));
 
 const owned = computed(() => props.rooms.filter((r) => r.owned));
 
-// Range-averaged upgrade energy per room; latest value where there is no history yet.
+// Upgrade energy a tick per room, averaged over every point in the range:
+// a stretch with no upgrading counts as 0 (leaving it out made a room that
+// kept stopping look as strong as one that never did). The frame's value
+// where there is no history yet.
 const bars = computed(() => owned.value
   .map((r) => {
-    const s = (props.roomSeries[r.name] || []).filter((p) => p.upgrade_per_tick > 0 || p.gcl_focus !== undefined);
-    const avg = s.length ? s.reduce((a, p) => a + (p.upgrade_per_tick || 0), 0) / s.length : (r.upgradePerTick || 0);
+    const s = (props.roomSeries[r.name] || []).filter((p) => Number.isFinite(Number(p.upgrade_per_tick)));
+    const avg = s.length ? s.reduce((a, p) => a + Number(p.upgrade_per_tick), 0) / s.length : (r.upgradePerTick || 0);
     return {
       name: r.name, rcl: r.rcl, focus: !!r.gclFocus, boosted: r.boostedWork > 0,
       boostShare: r.upgradeWork ? r.boostedWork / r.upgradeWork : 0,
@@ -129,7 +136,7 @@ const barSeries = computed(() => [{ name: 'Upgrade energy / tick', data: bars.va
 const barOptions = stableOptions(() => base({
   chart: { type: 'bar' },
   plotOptions: { bar: { horizontal: true, borderRadius: 4, borderRadiusApplication: 'end', barHeight: '64%', distributed: true, dataLabels: { position: 'top' } } },
-  colors: bars.value.map((b) => (b.focus ? PALETTE.indigo : b.boosted ? BAR_BOOSTED : BAR_PLAIN)),
+  colors: bars.value.map((b) => (b.focus ? PALETTE.indigo : b.boosted ? boostedColor() : BAR_PLAIN)),
   legend: { show: false },
   dataLabels: {
     enabled: true,
@@ -141,9 +148,9 @@ const barOptions = stableOptions(() => base({
   yaxis: [{ labels: { style: { fontSize: '11px', fontWeight: 600 } } }],
   annotations: {
     xaxis: [{
-      x: 15, borderColor: PALETTE.slate, strokeDashArray: 4,
+      x: RCL8_CAP, borderColor: PALETTE.slate, strokeDashArray: 4,
       label: {
-        text: 'RCL8 cap', orientation: 'horizontal', position: 'top', offsetY: -8,
+        text: `RCL8 cap ${RCL8_CAP} (RCL8 rooms only)`, orientation: 'horizontal', position: 'top', offsetY: -8,
         borderColor: 'transparent', style: { color: PALETTE.slate, background: 'transparent', fontWeight: 500, fontSize: '11px' },
       },
     }],
@@ -155,7 +162,7 @@ const barOptions = stableOptions(() => base({
         const b = bars.value[dataPointIndex];
         if (!b) return `${v.toFixed(1)} energy/tick`;
         const tags = [b.focus && 'GCL focus', b.boosted && `${Math.round(b.boostShare * 100)}% boosted`].filter(Boolean);
-        return `${v.toFixed(1)} energy/tick${tags.length ? ` · ${tags.join(' · ')}` : ''}`;
+        return `${v.toFixed(1)} energy/tick, range average${tags.length ? ` · ${tags.join(' · ')}` : ''}`;
       },
     },
   },

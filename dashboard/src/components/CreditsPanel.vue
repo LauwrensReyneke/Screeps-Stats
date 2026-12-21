@@ -18,13 +18,13 @@
       <div class="flex flex-wrap items-baseline gap-x-6 gap-y-2">
         <div>
           <p class="text-xs text-slate-500">Net</p>
-          <p class="text-xl font-semibold tracking-tight" :class="report.net < 0 ? 'text-rose-600' : 'text-emerald-600'">{{ perDay(report.net) }}</p>
+          <p class="text-xl font-semibold tracking-tight" :class="report.net < 0 ? 'text-rose-600' : report.net > 0 ? 'text-emerald-600' : 'text-slate-900'">{{ perDay(report.net) }}</p>
         </div>
         <div v-if="report.top">
           <p class="text-xs text-slate-500">Biggest cost</p>
           <p class="text-sm font-medium text-slate-900">
             {{ report.top.label }}: {{ perDay(report.top.perTick, false) }}
-            <span class="font-medium text-slate-500">({{ Math.round(report.top.share * 100) }}% of spending)</span>
+            <span class="font-medium text-slate-500">({{ fmtPct(report.top.share) }} of spending)</span>
           </p>
         </div>
         <button v-if="report.top?.setting" type="button" class="btn-outline ml-auto h-7 px-2.5 text-xs" @click="$emit('setting', report.top.setting)">
@@ -43,7 +43,7 @@
               v-for="seg in side.items" :key="seg.key"
               class="flex items-center justify-center overflow-hidden text-2xs font-medium"
               :class="[seg.cls, /-(100|200|300)$/.test(seg.cls) ? 'text-slate-800' : 'text-snow']" :style="{ width: `${(seg.perTick / scale) * 100}%` }"
-              :title="`${seg.label}: ${perDay(seg.perTick, false)} (${Math.round(seg.share * 100)}%)`"
+              :title="`${seg.label}: ${perDay(seg.perTick, false)} (${fmtPct(seg.share)})`"
             >
               <span v-if="seg.perTick / scale >= 0.09" class="truncate px-1">{{ seg.short }}</span>
             </div>
@@ -86,7 +86,7 @@
 import { computed } from 'vue';
 import Panel from './Panel.vue';
 import { creditReport } from '../lib/credits.js';
-import { fmtCompact } from '../lib/format.js';
+import { fmtCompact, fmtPct } from '../lib/format.js';
 
 const props = defineProps({
   flow: { type: Object, default: null },

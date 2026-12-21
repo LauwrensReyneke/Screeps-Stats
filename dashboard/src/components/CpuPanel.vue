@@ -48,9 +48,9 @@
                     <div class="h-1 rounded-full" :style="{ width: `${r.share * 100}%`, background: r.color }"></div>
                   </div>
                 </td>
-                <td class="py-1.5 text-right tabular-nums text-slate-600">{{ r.count.toFixed(0) }}</td>
-                <td class="py-1.5 text-right font-medium tabular-nums text-slate-900">{{ r.cpu.toFixed(2) }}</td>
-                <td class="py-1.5 text-right tabular-nums" :class="r.cpuPer > 0.3 ? 'font-medium text-amber-600' : 'text-slate-600'">{{ r.cpuPer.toFixed(3) }}</td>
+                <td class="py-1.5 text-right tabular-nums text-slate-600">{{ fmtFixed(r.count, 0) }}</td>
+                <td class="py-1.5 text-right font-medium tabular-nums text-slate-900">{{ fmtFixed(r.cpu, 2) }}</td>
+                <td class="py-1.5 text-right tabular-nums" :class="r.cpuPer > 0.3 ? 'font-medium text-amber-600' : 'text-slate-600'">{{ fmtFixed(r.cpuPer, 3) }}</td>
               </tr>
             </tbody>
           </table>
@@ -80,6 +80,7 @@
 </template>
 
 <script setup>
+import { fmtFixed } from '../lib/format.js';
 import { computed } from 'vue';
 import ApexChart from '../lib/charts.js';
 import Panel from './Panel.vue';

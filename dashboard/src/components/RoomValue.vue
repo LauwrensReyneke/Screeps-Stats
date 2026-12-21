@@ -27,15 +27,15 @@
         <tbody>
           <tr v-for="r in rows" :key="r.name" class="cursor-pointer border-t border-slate-200 hover:bg-slate-50" @click="$emit('open', r.name)">
             <td class="font-mono text-xs py-2 pr-3 font-medium text-slate-900">{{ r.name }} <span class="ml-1 font-mono text-2xs font-normal text-slate-400">RCL{{ r.rcl }}</span></td>
-            <td class="py-2 pr-3 text-right tabular-nums">{{ r.upgrade.toFixed(1) }}/t</td>
-            <td class="py-2 pr-3 text-right tabular-nums">{{ r.cpu.toFixed(2) }}</td>
+            <td class="py-2 pr-3 text-right tabular-nums">{{ fmtFixed(r.upgrade, 1) }}/t</td>
+            <td class="py-2 pr-3 text-right tabular-nums">{{ fmtFixed(r.cpu, 2) }}</td>
             <td class="py-2 pr-3">
               <div class="relative flex items-center gap-2">
                 <div class="relative h-3 flex-1 rounded bg-slate-100">
                   <div class="h-3 rounded" :class="BAR[r.level]" :style="{ width: `${r.perCpu !== null ? Math.max(2, (r.perCpu / best) * 100) : 0}%` }"></div>
                   <div v-if="colony.perCpu" class="absolute -top-0.5 h-4 w-0.5 rounded bg-slate-500" :style="{ left: `${(colony.perCpu / best) * 100}%` }" title="colony average"></div>
                 </div>
-                <span class="w-10 text-right text-xs font-medium tabular-nums text-slate-900">{{ r.perCpu !== null ? r.perCpu.toFixed(1) : '—' }}</span>
+                <span class="w-10 text-right text-xs font-medium tabular-nums text-slate-900">{{ r.perCpu !== null ? fmtFixed(r.perCpu, 1) : '—' }}</span>
               </div>
             </td>
             <td class="py-2 pr-3 text-right tabular-nums text-slate-700">{{ r.toController !== null ? `${Math.round(r.toController * 100)}%` : '—' }}</td>
@@ -50,6 +50,7 @@
 </template>
 
 <script setup>
+import { fmtFixed } from '../lib/format.js';
 import { computed } from 'vue';
 import Panel from './Panel.vue';
 import { roomValue } from '../lib/value.js';

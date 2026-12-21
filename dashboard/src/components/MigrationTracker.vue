@@ -51,7 +51,7 @@
           </span>
           <span class="mt-1 block text-xs text-slate-500">
             <template v-if="r.stalled"><b class="text-amber-700">Stalled:</b> nothing changed for {{ fmtDuration(r.unchangedMs) }}. </template>
-            <template v-else-if="r.perHour">{{ r.perHour.toFixed(1) }} structures an hour<span v-if="r.etaMs"> · done in ~{{ fmtDuration(r.etaMs) }}</span>. </template>
+            <template v-else-if="r.perHour">{{ fmtFixed(r.perHour, 1) }} structures an hour<span v-if="r.etaMs"> · done in ~{{ fmtDuration(r.etaMs) }}</span>. </template>
             <template v-else-if="r.unchangedMs !== null">Unchanged for {{ fmtDuration(r.unchangedMs) }}. </template>
             {{ r.note || '' }}
           </span>
@@ -124,7 +124,7 @@ import { computed } from 'vue';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import Heatmap from './Heatmap.vue';
 import { PHASES, PHASE_LABEL, STEPS } from '../lib/migration.js';
-import { fmtCompact, fmtDuration, fmtTime, fmtDateTime } from '../lib/format.js';
+import { fmtCompact, fmtDuration, fmtTime, fmtDateTime, fmtFixed } from '../lib/format.js';
 
 const props = defineProps({
   // migrationReport()

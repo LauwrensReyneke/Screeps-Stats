@@ -33,7 +33,7 @@
                 <span v-if="n.active" class="size-1.5 rounded-full bg-indigo-500" aria-label="reacting now"></span>
                 {{ n.res }}
               </span>
-              <span class="tabular-nums text-sm" :class="n.low ? 'text-rose-600' : 'text-slate-600'">{{ fmtCompact(n.amount) }}</span>
+              <span class="tabular-nums text-sm" :class="n.low ? 'font-medium text-amber-700' : 'text-slate-600'" :title="n.low ? 'Under 500: this input runs low' : undefined">{{ fmtCompact(n.amount) }}</span>
             </div>
             <div v-if="n.goal" class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
               <div class="bar h-full rounded-full" :class="n.active ? 'bg-indigo-500' : 'bg-slate-300'" :style="{ width: `${pct(n.amount, n.goal)}%` }"></div>
@@ -255,8 +255,8 @@ const tiles = computed(() => {
   const b = boosts.value;
   return [
     {
-      label: 'Boosts made', value: `${fmtCompact(b)} / ${fmtCompact(c.target)}`,
-      sub: `GH2O ${fmtCompact(stock.value.GH2O)} · GH ${fmtCompact(stock.value.GH)} · ${Math.round(pct(b, c.target))}% of target`,
+      label: 'Boost stock', value: `${fmtCompact(b)} / ${fmtCompact(c.target)}`,
+      sub: `on hand: GH2O ${fmtCompact(stock.value.GH2O)} · GH ${fmtCompact(stock.value.GH)} · ${Math.round(pct(b, c.target))}% of target`,
       tone: null,
     },
     { label: 'Lab output', value: c.rate !== null && c.rate !== undefined ? `${c.rate.toFixed(1)}/tick` : '—', sub: 'all steps, last ~1,200 ticks' },

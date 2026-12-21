@@ -38,7 +38,7 @@
             <td class="py-1.5 pr-3">
               <svg viewBox="0 0 100 24" preserveAspectRatio="none" class="h-6 w-full overflow-visible" role="img" :aria-label="`${r.key}: from ${fmtFixed(r.first, 2)} to ${fmtFixed(r.last, 2)}, peak ${fmtFixed(r.peak, 2)}`">
                 <line x1="0" x2="100" :y1="r.avgY" :y2="r.avgY" class="stroke-slate-200" stroke-width="1" vector-effect="non-scaling-stroke" />
-                <polyline :points="r.points" fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" :style="{ stroke: r.color }" />
+                <path :d="monotonePath(parsePolyline(r.points))" fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" :style="{ stroke: r.color }" />
               </svg>
             </td>
             <td class="py-1.5 pr-3 text-right text-slate-900">{{ fmtFixed(r.avg, 2) }}</td>
@@ -60,6 +60,7 @@
 </template>
 
 <script setup>
+import { monotonePath, parsePolyline } from '../lib/smooth.js';
 import { fmtFixed } from '../lib/format.js';
 import { computed } from 'vue';
 import ApexChart from '../lib/charts.js';

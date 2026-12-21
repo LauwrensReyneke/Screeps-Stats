@@ -3,6 +3,7 @@
        with the lines that decide something (a target, a limit, a reserve)
        and what happened marked on the time axis.
 
+       Drawn smooth without passing the data (monotone), credits as steps.
        Built once per metric and range. A poll or a theme switch updates it
        in place (new data morphs, new colours apply); the axis bounds are
        rounded to steps so a refresh that moves the data a little does not
@@ -108,16 +109,19 @@ const options = stableOptions(() => {
   // plot and the key says so. From zero when the data comes near it.
   const vals = points.value.map(([, v]) => v);
   const ys = [...vals, ...inRangeLines.value.map((l) => l.y)];
-  const { min, max } = niceBounds(ys, { fromZero: m?.min === 0 ? true : undefined });
+  const { min, max, step } = niceBounds(ys, { fromZero: m?.min === 0 ? true : undefined });
+  // One tick per nice step, so every label is a round value on its line
+  // (four fixed ticks put labels at 12.5, 15.6, ... rounded to 13, 16).
+  const ticks = Math.max(1, Math.min(8, Math.round((max - min) / step)));
   return base({
     chart: { id: `focus-${m?.key}` },
     colors: [accent],
     // A metric that moves in discrete steps (credits) is drawn as steps.
-    stroke: { width: 1.75, curve: m?.step ? 'stepline' : 'straight' },
+    stroke: { width: 1.75, curve: m?.step ? 'stepline' : 'monotoneCubic' },
     fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.14, opacityTo: 0, stops: [0, 100] } },
     markers: { size: 0, hover: { size: 4 } },
     legend: { show: false },
-    yaxis: { min, max, tickAmount: 4, labels: { minWidth: 40, formatter: axis } },
+    yaxis: { min, max, tickAmount: ticks, labels: { minWidth: 40, formatter: axis } },
     annotations: { yaxis: lines },
     tooltip: { y: { formatter: fmt } },
   });

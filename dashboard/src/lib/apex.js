@@ -158,10 +158,11 @@ export function base(overrides = {}) {
     // Value-axis lines only, solid hairlines; no vertical rules.
     grid: { borderColor: c.grid, strokeDashArray: 0, xaxis: { lines: { show: false } }, yaxis: { lines: { show: true } }, padding: { left: 6, right: 6 } },
     dataLabels: { enabled: false },
-    // Straight between samples: smoothing invents values and overshoots (a
-    // balance that moves in steps drawn as a wave, a dip below zero that never
-    // happened). Discrete series pass curve: 'stepline'.
-    stroke: { width: 2, curve: 'straight' },
+    // Smooth, but never past the data: monotone cubic bends between samples
+    // without overshooting them (a spline drew dips below zero and peaks
+    // that never happened, lib/smooth.js). Discrete series, a balance that
+    // moves trade by trade or a count, pass curve: 'stepline'.
+    stroke: { width: 2, curve: 'monotoneCubic' },
     legend: {
       position: 'top',
       horizontalAlign: 'left',
@@ -192,7 +193,7 @@ export function base(overrides = {}) {
 export function sparkline(color) {
   return {
     chart: { type: 'area', sparkline: { enabled: true }, fontFamily: FONT, animations: { enabled: false } },
-    stroke: { width: 1.5, curve: 'straight' },
+    stroke: { width: 1.5, curve: 'monotoneCubic' },
     colors: [color],
     fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.12, opacityTo: 0, stops: [0, 100] } },
     tooltip: { enabled: false },

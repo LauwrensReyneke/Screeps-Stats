@@ -33,8 +33,8 @@
               <rect v-for="(b, i) in c.bands" :key="`b${i}`" :x="b.x" y="0" :width="b.w" height="40" class="fill-rose-500/15" />
               <!-- the deciding line -->
               <line v-if="c.refY !== null" x1="0" x2="100" :y1="c.refY" :y2="c.refY" class="stroke-slate-400" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
-              <polygon v-if="metric.area && c.fill" :points="c.fill" class="fill-indigo-500/15" />
-              <polyline v-if="c.line" :points="c.line" fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" class="stroke-indigo-500" />
+              <path v-if="metric.area && c.line" :d="monotoneArea(parsePolyline(c.line), 39)" class="fill-indigo-500/15" />
+              <path v-if="c.line" :d="monotonePath(parsePolyline(c.line))" fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" class="stroke-indigo-500" />
             </svg>
           </button>
         </li>
@@ -48,6 +48,7 @@
 </template>
 
 <script setup>
+import { monotonePath, monotoneArea, parsePolyline } from '../lib/smooth.js';
 import { computed } from 'vue';
 import { faArrowUp, faArrowDown, faMinus } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
@@ -219,13 +220,12 @@ const cards = computed(() => {
       });
     }
     const line = pts.length > 1 ? pts.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ') : null;
-    const fill = line ? `${pts[0][0].toFixed(2)},39 ${line} ${pts.at(-1)[0].toFixed(2)},39` : null;
     const good = m.upGood;
     const card = {
-      name: r.name, line, fill, bands, now, recent, ref, change,
+      name: r.name, line, bands, now, recent, ref, change,
       refY: ref === null || ref === undefined ? null : yAt(ref),
       nowText: m.format(m.key === 'stored' ? now : recent),
-      changeText: change === null ? '' : m.key === 'stored' ? fmtCompact(Math.abs(change)) : m.format(Math.abs(change)),
+      changeText: change === null ? '' : m.key === 'stored' ? fmtCompact(Math.round(Math.abs(change))) : m.format(Math.abs(change)),
       changeTone: change === null || Math.abs(change) < (hi - lo) * 0.02 || good === null ? 'text-slate-400' : (change > 0) === good ? 'text-emerald-600' : 'text-rose-600',
     };
     card.flag = m.flag(card);

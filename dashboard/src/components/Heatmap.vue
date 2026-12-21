@@ -27,7 +27,7 @@
         <span v-else class="min-w-0 truncate text-xs font-medium text-slate-800" :class="isRoom(r.label) ? 'font-mono text-2xs' : ''">{{ r.label }}<span v-if="r.sub" class="ml-1 text-2xs font-semibold text-slate-400">{{ r.sub }}</span></span>
         <svg viewBox="0 0 100 28" preserveAspectRatio="none" class="h-8 w-full overflow-visible" role="img" :aria-label="`${r.label}: ${lineSummary(i)}`">
           <line v-if="lineZero !== null" x1="0" x2="100" :y1="lineZero" :y2="lineZero" class="stroke-slate-300" stroke-width="1" vector-effect="non-scaling-stroke" stroke-dasharray="2 2" />
-          <polyline v-if="linePoints(i)" :points="linePoints(i)" fill="none" stroke-width="1.75" vector-effect="non-scaling-stroke" stroke-linejoin="round" :style="{ stroke: `rgb(var(--c-${seqHue(hue)}-500))` }" />
+          <path v-if="linePoints(i)" :d="monotonePath(parsePolyline(linePoints(i)))" fill="none" stroke-width="1.75" vector-effect="non-scaling-stroke" stroke-linejoin="round" :style="{ stroke: `rgb(var(--c-${seqHue(hue)}-500))` }" />
         </svg>
         <span class="text-right text-xs font-medium tabular-nums text-slate-900">{{ lineNow(i) }}</span>
         <span class="text-right text-xs font-medium tabular-nums" :class="changeClass(i)">{{ lineChange(i) }}</span>
@@ -143,6 +143,7 @@
 </template>
 
 <script setup>
+import { monotonePath, parsePolyline } from '../lib/smooth.js';
 import { computed, ref } from 'vue';
 import TabSwitch from './TabSwitch.vue';
 import { usePref } from '../lib/prefs.js';

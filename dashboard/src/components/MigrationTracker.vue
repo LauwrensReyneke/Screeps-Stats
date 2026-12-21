@@ -5,13 +5,13 @@
     <!-- Pipeline: one block per room, coloured by its step. -->
     <section id="sec-mig" class="fold card px-5 py-4">
       <header class="-mx-5 -mt-4 border-b border-slate-200 px-5 py-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 class="text-[14px] font-medium text-slate-900">Migration</h2>
+        <h2 class="text-base font-medium text-slate-900">Migration</h2>
         <span class="text-xs text-slate-500">
           {{ t.done }} of {{ t.rooms }} rooms done · {{ fmtCompact(t.structuresLeft) }} structures and {{ fmtCompact(t.energyLeft) }} energy left to move
         </span>
         <StatusPill v-if="t.paused" level="warning" label="all paused" />
-        <span class="ml-auto text-[12px] text-slate-500">{{ t.auto ? 'rollout automatic' : 'rollout by hand' }}</span>
-        <button v-if="allControl?.show" type="button" class="btn-outline h-7 px-2.5 text-[12px]" :disabled="allControl.sending" @click="$emit('toggle-all')">
+        <span class="ml-auto text-xs text-slate-500">{{ t.auto ? 'rollout automatic' : 'rollout by hand' }}</span>
+        <button v-if="allControl?.show" type="button" class="btn-outline h-7 px-2.5 text-xs" :disabled="allControl.sending" @click="$emit('toggle-all')">
           {{ allControl.paused ? 'Resume all rebuilds' : 'Pause all rebuilds' }}
         </button>
       </header>
@@ -23,13 +23,13 @@
           :title="`${r.name}: ${stepLabel(r)}${r.moveEnergy && r.step !== 'done' ? ` · ${fmtCompact(r.moveEnergy)} energy to move` : ''}`"
           @click="$emit('open', r.name)"
         >
-          <span class="truncate font-mono text-[11px] font-medium" :class="STEP_STYLE[r.step].ink">{{ r.name }}</span>
-          <span class="truncate text-[10px]" :class="STEP_STYLE[r.step].ink">
+          <span class="truncate font-mono text-2xs font-medium" :class="STEP_STYLE[r.step].ink">{{ r.name }}</span>
+          <span class="truncate text-2xs" :class="STEP_STYLE[r.step].ink">
             <font-awesome-icon v-if="r.stalled" :icon="faTriangleExclamation" class="mr-0.5" />{{ shortStep(r) }}
           </span>
         </button>
       </div>
-      <ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+      <ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-2xs text-slate-500">
         <li v-for="s in STEPS" :key="s.key" class="flex items-center gap-1.5">
           <span class="size-2.5 rounded-sm" :style="{ background: STEP_STYLE[s.key].bg }"></span>{{ s.label }} <b class="tabular-nums text-slate-700">{{ t[s.key] }}</b>
         </li>
@@ -44,9 +44,9 @@
           @click="$emit('open', r.name)"
         >
           <span class="flex items-baseline gap-2">
-            <span class="font-mono text-[12.5px] font-medium text-slate-900">{{ r.name }}</span>
+            <span class="font-mono text-xs font-medium text-slate-900">{{ r.name }}</span>
             <span class="text-xs text-slate-500">{{ stepLabel(r) }}</span>
-            <span v-if="r.paused" class="text-[11px] font-medium text-amber-700">paused</span>
+            <span v-if="r.paused" class="text-2xs font-medium text-amber-700">paused</span>
             <span class="ml-auto text-xs font-medium tabular-nums text-slate-700">{{ r.moving ?? '?' }} left</span>
           </span>
           <span class="mt-1 block text-xs text-slate-500">
@@ -59,14 +59,14 @@
       </div>
       <p v-else-if="report.next" class="mt-3 text-xs text-slate-500">
         Nothing rebuilding. Next, cheapest first: <button type="button" class="font-mono font-medium text-slate-700 hover:text-slate-900" @click="$emit('open', report.next.name)">{{ report.next.name }}</button>,
-        {{ fmtCompact(report.next.moveEnergy || 0) }} energy, {{ report.next.left ?? '?' }} structures.
+        {{ fmtCompact(report.next.moveEnergy) }} energy, {{ report.next.left ?? '?' }} structures.
       </p>
     </section>
 
     <!-- What each room still has to move, phase by phase, in the rebuild's order. -->
     <section id="sec-left" class="fold card px-5 py-4">
       <header class="-mx-5 -mt-4 border-b border-slate-200 px-5 py-3 flex flex-wrap items-baseline gap-x-3">
-        <h2 class="text-[14px] font-medium text-slate-900">What is left to move</h2>
+        <h2 class="text-base font-medium text-slate-900">What is left to move</h2>
         <span class="text-xs text-slate-500">structures off the plan per room and phase, in the order the rebuild removes them; the phase in progress is solid indigo; select a room for its map</span>
       </header>
       <div class="-mx-1 mt-3 overflow-x-auto px-1">
@@ -78,7 +78,7 @@
           />
         </div>
       </div>
-      <p class="mt-2.5 text-[11px] text-slate-500">
+      <p class="mt-2.5 text-2xs text-slate-500">
         Darker is more left in that phase. <b>Energy</b> is what moving the room costs. In all:
         <span class="inline-flex flex-wrap gap-x-2"><span v-for="p in PHASES.filter((x) => t.byPhase[x])" :key="p" class="whitespace-nowrap">{{ PHASE_LABEL[p] }} <b class="tabular-nums text-slate-700">{{ t.byPhase[p] }}</b></span></span>
       </p>
@@ -87,10 +87,10 @@
     <!-- Each room's step over the range. -->
     <section id="sec-migtime" class="fold card px-5 py-4">
       <header class="-mx-5 -mt-4 border-b border-slate-200 px-5 py-3 flex flex-wrap items-baseline gap-x-3">
-        <h2 class="text-[14px] font-medium text-slate-900">Migration over time</h2>
+        <h2 class="text-base font-medium text-slate-900">Migration over time</h2>
         <span class="text-xs text-slate-500">the rooms whose step changed in the range, and when; the rest held one step throughout</span>
       </header>
-      <p v-if="!timeCols.length" class="py-6 text-center text-[13px] text-slate-400">
+      <p v-if="!timeCols.length" class="py-6 text-center text-sm text-slate-400">
         Recorded from this update on: the history did not keep rebuild stages before it.
       </p>
       <template v-else>
@@ -104,13 +104,13 @@
             />
           </div>
         </div>
-        <ul v-if="transitions.length" class="mt-3 space-y-1 text-[12px] text-slate-600">
-          <li v-for="t in transitions" :key="t.name">
-            <button type="button" class="font-mono font-medium text-slate-900 hover:text-slate-600" @click="$emit('open', t.name)">{{ t.name }}</button>:
-            <span v-for="(c, i) in t.changes" :key="i"><span v-if="i"> → </span>{{ c.label }} <span class="font-mono text-[11px] text-slate-400">{{ c.at }}</span></span>
+        <ul v-if="transitions.length" class="mt-3 space-y-1 text-xs text-slate-600">
+          <li v-for="tr in transitions" :key="tr.name">
+            <button type="button" class="font-mono font-medium text-slate-900 hover:text-slate-600" @click="$emit('open', tr.name)">{{ tr.name }}</button>:
+            <span v-for="(c, i) in tr.changes" :key="i"><span v-if="i"> → </span>{{ c.label }} <span class="font-mono text-2xs text-slate-400">{{ c.at }}</span></span>
           </li>
         </ul>
-        <p v-if="steady.length" class="mt-3 text-[12px] text-slate-500">
+        <p v-if="steady.length" class="mt-3 text-xs text-slate-500">
           <span v-for="(g, i) in steady" :key="g.step"><span v-if="i"> · </span>{{ g.rooms.length }} room{{ g.rooms.length === 1 ? '' : 's' }} {{ g.label.toLowerCase() }} throughout</span>
         </p>
       </template>
@@ -121,7 +121,7 @@
 <script setup>
 import StatusPill from './StatusPill.vue';
 import { computed } from 'vue';
-import { faRoute, faTableCells, faChartGantt, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import Heatmap from './Heatmap.vue';
 import { PHASES, PHASE_LABEL, STEPS } from '../lib/migration.js';
 import { fmtCompact, fmtDuration, fmtTime, fmtDateTime } from '../lib/format.js';

@@ -57,7 +57,7 @@ function eventAnnotations(c, labels = true) {
       orientation: 'vertical',
       borderWidth: 0,
       offsetY: -4,
-      style: { background: 'transparent', color: c.fore, fontSize: '9px', fontWeight: 500, fontFamily: FONT },
+      style: { background: 'transparent', color: c.fore, fontSize: '11px', fontWeight: 500, fontFamily: FONT },
     },
   }));
 }
@@ -221,3 +221,5 @@ export function stableOptions(build) {
     return next;
   });
 }
+
+export { niceBounds } from './scale.js';

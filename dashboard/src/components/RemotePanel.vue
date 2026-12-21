@@ -3,16 +3,16 @@
        start) instead of a table of paused rows. -->
   <section v-if="rows.length && !activeCount" class="card px-5 py-3">
     <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <h2 class="text-[14px] font-medium text-slate-900">Remote mining</h2>
-      <p class="text-[13px] text-slate-500">{{ subtitle }}</p>
+      <h2 class="text-base font-medium text-slate-900">Remote mining</h2>
+      <p class="text-sm text-slate-500">{{ subtitle }}</p>
     </div>
-    <ul class="mt-1 text-[12px] text-slate-500">
+    <ul class="mt-1 text-xs text-slate-500">
       <li v-for="r in rows" :key="r.name">
         <span class="font-mono text-slate-700">{{ r.name }}</span> → <span class="font-mono">{{ r.home }}</span>: paused<span v-if="r.pausedFor">, {{ r.pausedFor.toLocaleString('en') }} ticks left</span><span v-if="r.strikes"> · {{ r.strikes }} failed in a row</span><span v-if="r.epc !== null && r.epc !== undefined"> · last {{ r.epc }} net energy/CPU</span>
       </li>
     </ul>
   </section>
-  <Panel v-else-if="rows.length" title="Remote mining" :icon="faRoute" :subtitle="subtitle">
+  <Panel v-else-if="rows.length" title="Remote mining" :subtitle="subtitle">
     <template #info>
       Energy brought home from unowned neighbouring rooms, per operation. Each one is judged on
       <b>net energy per CPU</b> (delivered minus what its creeps cost to spawn, over the CPU its creeps used)
@@ -22,8 +22,8 @@
       since 2026-12-14); both rise by 1 while the bucket is full, when CPU under the limit would otherwise be thrown away.
     </template>
     <div class="overflow-x-auto">
-      <table class="w-full text-[13px]">
-        <thead class="text-left text-[12px] text-slate-500">
+      <table class="w-full text-sm">
+        <thead class="text-left text-xs text-slate-500">
           <tr>
             <th class="py-1.5 pr-3 font-normal">Room</th>
             <th class="py-1.5 pr-3 font-normal">State</th>
@@ -36,12 +36,12 @@
         <tbody>
           <tr v-for="r in rows" :key="r.name" class="border-t border-slate-200">
             <td class="whitespace-nowrap py-2 pr-3">
-              <span class="font-mono text-[12.5px] font-medium text-slate-900">{{ r.name }}</span>
-              <span class="font-mono text-[12px] text-slate-400"> → {{ r.home }}</span>
-              <span v-if="r.reserved" class="ml-1.5 rounded-md border border-slate-200 px-1.5 py-px text-[11px] text-slate-500">reserved</span>
+              <span class="font-mono text-xs font-medium text-slate-900">{{ r.name }}</span>
+              <span class="font-mono text-xs text-slate-400"> → {{ r.home }}</span>
+              <span v-if="r.reserved" class="ml-1.5 rounded-md border border-slate-200 px-1.5 py-px text-2xs text-slate-500">reserved</span>
             </td>
             <td class="py-2 pr-3">
-              <span class="rounded-md px-1.5 py-0.5 text-[11px] font-medium" :class="STATE[r.state]">{{ r.state }}</span>
+              <span class="rounded-md px-1.5 py-0.5 text-2xs font-medium" :class="STATE[r.state]">{{ r.state }}</span>
               <span v-if="r.state === 'paused' && r.pausedFor" class="ml-1.5 text-xs text-slate-500">
                 {{ r.pausedFor.toLocaleString('en') }} ticks left<span v-if="r.strikes"> · {{ r.strikes }} failed in a row</span>
               </span>
@@ -61,7 +61,6 @@
 
 <script setup>
 import { computed } from 'vue';
-import { faRoute } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 
 const props = defineProps({

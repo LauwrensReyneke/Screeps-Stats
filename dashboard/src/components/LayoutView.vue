@@ -15,7 +15,7 @@
       <!-- ── Rooms ─────────────────────────────────────────────────────────── -->
       <section class="card self-start p-3">
         <template v-for="g in groups" :key="g.label">
-          <h3 v-if="g.rooms.length" class="px-2 pb-1 pt-2 text-[12px] text-slate-500">{{ g.label }}</h3>
+          <h3 v-if="g.rooms.length" class="px-2 pb-1 pt-2 text-xs text-slate-500">{{ g.label }}</h3>
           <button
             v-for="r in g.rooms" :key="r.name" type="button"
             class="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left transition-colors"
@@ -23,12 +23,12 @@
             @click="select(r.name)"
           >
             <span class="min-w-0">
-              <span class="block font-mono text-[12.5px] font-medium text-slate-900">{{ r.name }} <span class="text-[11px] font-normal text-slate-400">RCL {{ r.rcl }}</span></span>
-              <span class="block truncate text-[11px] text-slate-500">{{ r.line }}</span>
+              <span class="block font-mono text-xs font-medium text-slate-900">{{ r.name }} <span class="text-2xs font-normal text-slate-400">RCL {{ r.rcl }}</span></span>
+              <span class="block truncate text-2xs text-slate-500">{{ r.line }}</span>
             </span>
             <span class="shrink-0 text-right">
-              <span class="block rounded-md px-1.5 py-0.5 text-[11px]" :class="STEP_CLASS[r.step]">{{ r.stepLabel }}</span>
-              <span class="mt-0.5 block text-[11px] tabular-nums text-slate-500">{{ r.costText }}</span>
+              <span class="block rounded-md px-1.5 py-0.5 text-2xs" :class="STEP_CLASS[r.step]">{{ r.stepLabel }}</span>
+              <span class="mt-0.5 block text-2xs tabular-nums text-slate-500">{{ r.costText }}</span>
             </span>
           </button>
         </template>
@@ -38,14 +38,14 @@
       <section v-if="sel" id="sec-map" ref="mapEl" class="fold card px-5 py-4">
         <header class="-mx-5 -mt-4 border-b border-slate-200 px-5 py-3 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 class="font-mono text-[15px] font-semibold text-slate-900">{{ sel.name }} <span class="font-sans text-[12px] font-normal text-slate-400">RCL {{ sel.rcl }}</span></h2>
+            <h2 class="font-mono text-lg font-semibold text-slate-900">{{ sel.name }} <span class="font-sans text-xs font-normal text-slate-400">RCL {{ sel.rcl }}</span></h2>
             <p class="text-xs text-slate-500">{{ sel.headline }}</p>
           </div>
           <TabSwitch v-model="mode" :tabs="MODES" />
         </header>
 
         <!-- Stage -->
-        <ol class="mt-3 flex flex-wrap items-center gap-1.5 text-[11px] font-medium">
+        <ol class="mt-3 flex flex-wrap items-center gap-1.5 text-2xs font-medium">
           <template v-for="(s, i) in STEPS" :key="s.key">
             <li class="rounded-md px-2 py-0.5"
               :class="s.key === sel.step ? STEP_CLASS[s.key] + ' ring-1 ring-indigo-400' : stepIndex(s.key) < stepIndex(sel.step) ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-400'">
@@ -59,9 +59,9 @@
 
         <!-- Phases: what is left to remove, in the order the rebuild works -->
         <div v-if="phaseRows.length" class="mt-3">
-          <div class="text-[12px] text-slate-500">Removal order (what is left)</div>
+          <div class="text-xs text-slate-500">Removal order (what is left)</div>
           <div class="mt-1 flex flex-wrap gap-1.5">
-            <span v-for="p in phaseRows" :key="p.key" class="rounded-md px-2 py-0.5 text-[11px] tabular-nums"
+            <span v-for="p in phaseRows" :key="p.key" class="rounded-md px-2 py-0.5 text-2xs tabular-nums"
               :class="p.current ? 'bg-indigo-50 font-medium text-indigo-700' : p.n ? 'bg-slate-100 text-slate-700' : 'bg-slate-50 text-slate-300'"
               :title="PHASE_TEXT[p.key]">
               {{ p.label }} {{ p.n }}<span v-if="p.cost"> · {{ k(p.cost) }}</span>
@@ -78,56 +78,56 @@
             </div>
             <LayoutMap v-else-if="detail" :room="sel.name" :terrain="detail.terrain" :current="detail.current" :plan="detail.plan"
               :diff="detail.diff" :sources="detail.sources" :mineral="detail.mineral" :controller="detail.controller" :mode="mode" />
-            <p class="mt-1 text-[11px] text-slate-400">{{ MODE_HELP[mode] }}</p>
+            <p class="mt-1 text-2xs text-slate-400">{{ MODE_HELP[mode] }}</p>
           </div>
 
           <aside class="space-y-4 text-xs">
             <dl class="space-y-2">
               <div v-for="f in facts" :key="f.label">
-                <dt class="text-[12px] text-slate-500">{{ f.label }}</dt>
-                <dd class="text-[13px] font-medium tabular-nums text-slate-900">{{ f.value }}</dd>
-                <dd v-if="f.sub" class="text-[11px] text-slate-500">{{ f.sub }}</dd>
+                <dt class="text-xs text-slate-500">{{ f.label }}</dt>
+                <dd class="text-sm font-medium tabular-nums text-slate-900">{{ f.value }}</dd>
+                <dd v-if="f.sub" class="text-2xs text-slate-500">{{ f.sub }}</dd>
               </div>
             </dl>
             <div v-if="sel.l && sel.l.issues && sel.l.issues.length">
-              <div class="text-[12px] text-slate-500">Audit</div>
+              <div class="text-xs text-slate-500">Audit</div>
               <ul class="mt-1 space-y-0.5">
-                <li v-for="(i, n) in sel.l.issues" :key="n" class="text-[11px] text-slate-600">· {{ i }}</li>
+                <li v-for="(i, n) in sel.l.issues" :key="n" class="text-2xs text-slate-600">· {{ i }}</li>
               </ul>
             </div>
             <!-- Actions: sent to the game through the local API server -->
             <div v-if="actionsOn" class="space-y-2">
-              <div class="text-[12px] text-slate-500">Actions</div>
+              <div class="text-xs text-slate-500">Actions</div>
               <template v-if="confirming">
-                <div class="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-800">
+                <div class="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-2xs text-amber-800">
                   <p class="font-medium">{{ confirming.title }}</p>
                   <p class="mt-1">{{ confirming.text }}</p>
                   <div class="mt-2 flex gap-2">
-                    <button type="button" class="btn h-7 bg-amber-600 px-2.5 text-[12px] text-white hover:bg-amber-700"
+                    <button type="button" class="btn h-7 bg-amber-600 px-2.5 text-xs text-white hover:bg-amber-700"
                       :disabled="!!sending" @click="send(confirming.action, sel.name)">{{ confirming.yes }}</button>
-                    <button type="button" class="btn-outline h-7 px-2.5 text-[12px]"
+                    <button type="button" class="btn-outline h-7 px-2.5 text-xs"
                       @click="confirming = null">Cancel</button>
                   </div>
                 </div>
               </template>
               <div v-else class="flex flex-wrap gap-2">
                 <button v-for="b in buttons" :key="b.action" type="button" :disabled="!!sending"
-                  class="h-7 px-2.5 text-[12px]"
+                  class="h-7 px-2.5 text-xs"
                   :class="b.primary ? 'btn-primary' : 'btn-outline'"
                   :title="b.what" @click="b.confirm ? (confirming = b.confirm) : send(b.action, sel.name)">{{ b.label }}</button>
               </div>
-              <p v-if="actionMsg" class="text-[11px]" :class="actionMsg.error ? 'text-rose-600' : 'text-emerald-700'">{{ actionMsg.text }}</p>
+              <p v-if="actionMsg" class="text-2xs" :class="actionMsg.error ? 'text-rose-600' : 'text-emerald-700'">{{ actionMsg.text }}</p>
             </div>
             <details :open="!actionsOn">
-              <summary class="cursor-pointer text-[12px] text-slate-500">Console commands</summary>
+              <summary class="cursor-pointer text-xs text-slate-500">Console commands</summary>
               <ul class="mt-1 space-y-1">
                 <li v-for="c in commands" :key="c.cmd">
-                  <button type="button" class="group flex w-full items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-left font-mono text-[11px] text-slate-800 hover:border-slate-300"
+                  <button type="button" class="group flex w-full items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-left font-mono text-2xs text-slate-800 hover:border-slate-300"
                     :title="c.what" @click="copy(c.cmd)">
                     <span class="truncate">{{ c.cmd }}</span>
-                    <span class="shrink-0 font-sans text-[11px] text-slate-400 group-hover:text-slate-900">{{ copied === c.cmd ? 'copied' : 'copy' }}</span>
+                    <span class="shrink-0 font-sans text-2xs text-slate-400 group-hover:text-slate-900">{{ copied === c.cmd ? 'copied' : 'copy' }}</span>
                   </button>
-                  <span class="text-[10px] text-slate-400">{{ c.what }}</span>
+                  <span class="text-2xs text-slate-400">{{ c.what }}</span>
                 </li>
               </ul>
             </details>
@@ -150,7 +150,8 @@ const props = defineProps({
   // object each time, so picking the same room again still scrolls to it.
   focus: { type: Object, default: null },
 });
-const emit = defineEmits(['refresh']);
+// select: the room shown, so the page can keep it in the URL (#layout/W1N1).
+const emit = defineEmits(['refresh', 'select']);
 
 const STEPS = [
   { key: 'planned', label: 'Planned' },
@@ -194,7 +195,6 @@ const PHASE_TEXT = {
 };
 
 const k = (n) => `${Math.round((n || 0) / 1000).toLocaleString('en')}K`;
-const ACTIVE = { staging: true, deconstructing: true, rebuilding: true };
 
 function stepOf(l) {
   if (!l || l.plan === 'pending') return 'waiting';
@@ -268,6 +268,7 @@ async function load(name) {
 }
 function select(name) {
   selected.value = name;
+  emit('select', name);
   load(name);
   clearInterval(timer);
   timer = setInterval(() => load(selected.value), 120_000);
@@ -276,6 +277,9 @@ onUnmounted(() => clearInterval(timer));
 // Select the room in focus once rooms are known (after load/select exist).
 watch(groups, (g) => {
   if (selected.value && view.value.some((r) => r.name === selected.value)) return;
+  // The room in the URL first, else the first room worth a look.
+  const wanted = props.focus?.name;
+  if (wanted && view.value.some((r) => r.name === wanted)) { select(wanted); return; }
   const first = g[0].rooms[0] || g[1].rooms[0] || g[2].rooms[0] || g[3].rooms[0];
   if (first) select(first.name);
 }, { immediate: true });
@@ -284,7 +288,7 @@ watch(groups, (g) => {
 const mapEl = ref(null);
 watch(() => props.focus, (f) => {
   const name = f?.name;
-  if (!name || !view.value.some((r) => r.name === name)) return;
+  if (!name || name === selected.value || !view.value.some((r) => r.name === name)) return;
   select(name);
   mapEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });

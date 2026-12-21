@@ -1,5 +1,5 @@
 <template>
-  <Panel title="CPU" :icon="faMicrochip" :subtitle="subtitle">
+  <Panel title="CPU" :subtitle="subtitle">
     <template #info>
       Usage against the limit, the bucket, and where the CPU goes. <b>CPU used</b> is a sampled tick;
       <b>bot average</b> is the 100-tick average the bot's own gates read, the better measure. Pixels are only
@@ -28,9 +28,9 @@
     <template v-else-if="tab === 'roles'">
       <div v-if="roleRows.length" class="space-y-4">
         <div>
-          <table class="w-full text-[13px]">
+          <table class="w-full text-sm">
             <thead>
-              <tr class="text-left text-[12px] text-slate-500">
+              <tr class="text-left text-xs text-slate-500">
                 <th class="pb-2 font-normal">Role</th>
                 <th class="pb-2 text-right font-normal">Creeps</th>
                 <th class="pb-2 text-right font-normal">CPU</th>
@@ -54,11 +54,11 @@
               </tr>
             </tbody>
           </table>
-          <p class="mt-2 text-[11px] text-slate-400">
+          <p class="mt-2 text-2xs text-slate-400">
             {{ roleSource }}. One game action costs 0.2 CPU, so ~0.2 per creep is the floor for a creep that acts every tick.
           </p>
         </div>
-        <p class="text-[12px] text-slate-500">Over time: see <b class="font-medium text-slate-700">Where CPU went, over time</b> below, by role.</p>
+        <p class="text-xs text-slate-500">Over time: see <b class="font-medium text-slate-700">Where CPU went, over time</b> below, by role.</p>
       </div>
       <EmptyChart v-else :height="290">The bot has not reported per-role CPU yet.</EmptyChart>
     </template>
@@ -67,7 +67,7 @@
     <template v-else>
       <ApexChart v-if="phaseRows.length" type="bar" :height="Math.max(220, phaseRows.length * 30)" :options="phaseOptions" :series="phaseSeries" />
       <EmptyChart v-else :height="260">No phase data yet.</EmptyChart>
-      <p v-if="phaseRows.length" class="mt-1 text-[11px] text-slate-400">
+      <p v-if="phaseRows.length" class="mt-1 text-2xs text-slate-400">
         {{ phaseSource === 'bot'
           ? "CPU a tick, the bot's 100-tick average of every tick."
           : 'CPU a tick, averaged over the sampled stats ticks (throttled phases land on them unevenly).' }}
@@ -81,8 +81,7 @@
 
 <script setup>
 import { computed } from 'vue';
-import ApexChart from 'vue3-apexcharts';
-import { faMicrochip } from '@fortawesome/free-solid-svg-icons';
+import ApexChart from '../lib/charts.js';
 import Panel from './Panel.vue';
 import TabSwitch from './TabSwitch.vue';
 import EmptyChart from './EmptyChart.vue';

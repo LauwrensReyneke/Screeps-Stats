@@ -3,6 +3,8 @@
 // so one old spike does not hide a new one). Each check also needs the move
 // to be big in absolute terms, or a flat series flags every wobble.
 
+import { bankOf } from './derive.js';
+
 const RECENT = 3;
 const MIN_POINTS = 12;
 const Z = 3.5;
@@ -66,7 +68,7 @@ export function findUnusual({ history = [], roomSeries = {}, rooms = [] }) {
     const s = roomSeries[room.name] || [];
     check(`up-${room.name}`, 'rooms', `${room.name} upgrading`, s.map((p) => Number(p.upgrade_per_tick)), 3, false, { room: room.name });
     check(`cpu-${room.name}`, 'rooms', `${room.name} CPU`, s.map((p) => Number(p.room_cpu)), 0.75, true, { room: room.name });
-    const bank = s.map((p) => (p.storage_energy || 0) + (p.terminal_energy || 0));
+    const bank = s.map(bankOf);
     const step = bank.slice(1).map((v, i) => v - bank[i]);
     check(`bank-${room.name}`, 'rooms', `${room.name} bank change`, step, 800, false, { room: room.name });
   }

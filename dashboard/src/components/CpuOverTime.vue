@@ -4,21 +4,21 @@
        the target"; the rows below answer "which part moved, and is it a moment
        or a habit", each on its own scale so a 0.2 phase shows its shape beside
        a 13 one. -->
-  <Panel title="Where CPU went, over time" :icon="faFire" :subtitle="subtitle">
+  <Panel title="Where CPU went, over time" :subtitle="subtitle">
     <template #actions>
       <TabSwitch v-model="by" :tabs="[{ key: 'role', label: 'By role' }, { key: 'phase', label: 'By phase' }]" />
     </template>
 
-    <p v-if="groups.length < 2" class="py-8 text-center text-[13px] text-slate-400">Not enough history in this range yet.</p>
+    <p v-if="groups.length < 2" class="py-8 text-center text-sm text-slate-400">Not enough history in this range yet.</p>
 
     <template v-else>
       <!-- The total, built from its parts -->
       <ApexChart :key="`${by}-${idOf(options)}`" type="area" height="240" :options="options" :series="stackSeries" />
 
       <!-- Each part on its own scale -->
-      <table class="mt-4 w-full text-[13px]">
+      <table class="mt-4 w-full text-sm">
         <thead>
-          <tr class="border-b border-slate-200 text-left text-[12px] text-slate-500">
+          <tr class="border-b border-slate-200 text-left text-xs text-slate-500">
             <th class="h-8 pr-3 font-normal">{{ by === 'role' ? 'Role' : 'Phase' }}</th>
             <th class="h-8 w-[40%] pr-3 font-normal">Over the range <span class="text-slate-400">(own scale)</span></th>
             <th class="h-8 pr-3 text-right font-normal">Average</th>
@@ -32,7 +32,7 @@
               <span class="flex items-center gap-2">
                 <span class="size-2 shrink-0 rounded-full" :style="{ background: r.color }"></span>
                 <span class="truncate text-slate-900">{{ r.key }}</span>
-                <span v-if="r.spiky" class="rounded-md bg-amber-50 px-1.5 text-[11px] text-amber-700" :title="`Peaks at ${r.peak.toFixed(2)}, over twice its ${r.avg.toFixed(2)} average: moments, not a habit`">spiky</span>
+                <span v-if="r.spiky" class="rounded-md bg-amber-50 px-1.5 text-2xs text-amber-700" :title="`Peaks at ${r.peak.toFixed(2)}, over twice its ${r.avg.toFixed(2)} average: moments, not a habit`">spiky</span>
               </span>
             </td>
             <td class="py-1.5 pr-3">
@@ -45,14 +45,14 @@
             <td class="py-1.5 pr-3 text-right text-slate-600">{{ r.peak.toFixed(2) }}</td>
             <td class="py-1.5 text-right">
               <!-- CPU up is worse: red; down green; under 0.05 flat. -->
-              <span class="inline-flex items-center gap-0.5 text-[12px] font-medium" :class="Math.abs(r.change) < 0.05 ? 'text-slate-400' : r.change > 0 ? 'text-rose-600' : 'text-emerald-600'">
+              <span class="inline-flex items-center gap-0.5 text-xs font-medium" :class="Math.abs(r.change) < 0.05 ? 'text-slate-400' : r.change > 0 ? 'text-rose-600' : 'text-emerald-600'">
                 <font-awesome-icon :icon="Math.abs(r.change) < 0.05 ? faMinus : r.change > 0 ? faArrowUp : faArrowDown" class="text-[8px]" />{{ Math.abs(r.change).toFixed(2) }}
               </span>
             </td>
           </tr>
         </tbody>
       </table>
-      <p class="mt-2 text-[11px] text-slate-400">
+      <p class="mt-2 text-2xs text-slate-400">
         Change: the last fifth of the range against the first. Parts under 0.05 a tick on average are left out{{ hidden ? ` (${hidden})` : '' }}.
       </p>
     </template>
@@ -61,8 +61,8 @@
 
 <script setup>
 import { computed } from 'vue';
-import ApexChart from 'vue3-apexcharts';
-import { faFire, faArrowUp, faArrowDown, faMinus } from '@fortawesome/free-solid-svg-icons';
+import ApexChart from '../lib/charts.js';
+import { faArrowUp, faArrowDown, faMinus } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 import TabSwitch from './TabSwitch.vue';
 import { base, idOf, PALETTE, seriesColors, stableOptions } from '../lib/apex.js';
@@ -146,7 +146,7 @@ const options = stableOptions(() => base({
   // object y-axis (see ColonyPanel).
   yaxis: [{ min: 0, labels: { minWidth: 32, formatter: (v) => Number(v).toFixed(0) } }],
   annotations: by.value === 'phase' && props.target ? {
-    yaxis: [{ y: props.target, yAxisIndex: 0, borderColor: PALETTE.slate, strokeDashArray: 4, label: { text: `target ${props.target}`, position: 'right', textAnchor: 'end', borderWidth: 0, offsetY: -2, style: { background: 'transparent', color: PALETTE.slate, fontSize: '10px' } } }],
+    yaxis: [{ y: props.target, yAxisIndex: 0, borderColor: PALETTE.slate, strokeDashArray: 4, label: { text: `target ${props.target}`, position: 'right', textAnchor: 'end', borderWidth: 0, offsetY: -2, style: { background: 'transparent', color: PALETTE.slate, fontSize: '11px' } } }],
   } : {},
   tooltip: { shared: true, y: { formatter: (v) => `${Number(v).toFixed(2)} CPU` } },
 }));

@@ -1,7 +1,7 @@
 <template>
   <!-- Each room's mineral: is it mined, held, sold? A mineral nobody mines or
        a stock nobody sells is a resource not working. -->
-  <Panel title="Minerals" :icon="faGem" :subtitle="subtitle">
+  <Panel title="Minerals" :subtitle="subtitle">
     <template #info>
       Each owned room has one mineral. <b>Left</b> is what the deposit still holds (it refills about 50,000
       ticks after it runs dry). <b>Held</b> is that mineral in the room's storage and terminal, against the
@@ -12,10 +12,10 @@
       <b>Mine minerals</b> setting in Controls.
     </template>
 
-    <p v-if="!rows.length" class="py-6 text-center text-[13px] text-slate-400">The bot reports minerals from the ECO-45 deploy on.</p>
+    <p v-if="!rows.length" class="py-6 text-center text-sm text-slate-400">The bot reports minerals from the ECO-45 deploy on.</p>
     <div v-else class="-mx-1 overflow-x-auto px-1">
-      <table class="w-full min-w-[560px] text-[13px]">
-        <thead class="text-left text-[12px] text-slate-500">
+      <table class="w-full min-w-[560px] text-sm">
+        <thead class="text-left text-xs text-slate-500">
           <tr>
             <th class="py-1.5 pr-3 font-normal">Room</th>
             <th class="py-1.5 pr-3 font-normal">Mineral</th>
@@ -27,9 +27,9 @@
         </thead>
         <tbody>
           <tr v-for="r in rows" :key="r.name" class="cursor-pointer border-t border-slate-200 hover:bg-slate-50" @click="$emit('open', r.name)">
-            <td class="font-mono text-[12.5px] py-2 pr-3 font-medium text-slate-900">{{ r.name }}</td>
+            <td class="font-mono text-xs py-2 pr-3 font-medium text-slate-900">{{ r.name }}</td>
             <td class="py-2 pr-3">
-              <span class="inline-flex min-w-7 justify-center rounded-md border border-slate-200 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">{{ r.type }}</span>
+              <span class="inline-flex min-w-7 justify-center rounded-md border border-slate-200 px-1.5 py-0.5 font-mono text-2xs text-slate-700">{{ r.type }}</span>
               <span class="ml-1.5 text-xs text-slate-500">{{ r.miners ? `${r.miners} extractor${r.miners === 1 ? '' : 's'}` : '' }}</span>
             </td>
             <td class="py-2 pr-3 text-right tabular-nums" :class="r.amount ? 'text-slate-900' : 'text-slate-400'">
@@ -42,7 +42,7 @@
               {{ r.soldPerTick ? perDay(r.soldPerTick) : '—' }}
             </td>
             <td class="py-2">
-              <span class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium" :class="CHIP[r.level]">
+              <span class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs font-medium" :class="CHIP[r.level]">
                 <font-awesome-icon :icon="ICON[r.level]" class="text-[9px]" />{{ r.state }}
               </span>
             </td>
@@ -55,7 +55,7 @@
 
 <script setup>
 import { computed } from 'vue';
-import { faGem, faCircleCheck, faTriangleExclamation, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
+import { faCircleCheck, faTriangleExclamation, faCircleInfo } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 import { mineralRows } from '../lib/credits.js';
 import { fmtCompact, fmtDuration } from '../lib/format.js';

@@ -4,12 +4,12 @@
        that decides something (the room's bank target, the RCL8 upgrade cap,
        the 85% spawn line), its value now and its change. Worst first; a room
        opens its detail. -->
-  <Panel title="Rooms over time" :icon="faChartGantt" :subtitle="metric.blurb">
+  <Panel title="Rooms over time" :subtitle="metric.blurb">
     <template #actions>
       <TabSwitch v-model="metricKey" :tabs="METRICS.map((m) => ({ key: m.key, label: m.label }))" />
     </template>
 
-    <p v-if="cols.length < 2" class="py-8 text-center text-[13px] text-slate-400">Not enough history in this range yet.</p>
+    <p v-if="cols.length < 2" class="py-8 text-center text-sm text-slate-400">Not enough history in this range yet.</p>
 
     <template v-else>
       <!-- Each card draws its own right and bottom hairline (clipped at the
@@ -21,10 +21,10 @@
             :aria-label="c.summary" :title="c.summary" @click="$emit('open', c.name)"
           >
             <span class="flex items-baseline gap-2">
-              <span class="font-mono text-[12.5px] font-medium text-slate-900">{{ c.name }}</span>
-              <span v-if="c.flag" class="text-[11px]" :class="c.flag.tone">{{ c.flag.text }}</span>
-              <span class="ml-auto text-[13px] font-medium text-slate-900">{{ c.nowText }}</span>
-              <span v-if="c.change !== null" class="inline-flex w-14 items-center justify-end gap-0.5 text-[11px] font-medium" :class="c.changeTone">
+              <span class="font-mono text-xs font-medium text-slate-900">{{ c.name }}</span>
+              <span v-if="c.flag" class="text-2xs" :class="c.flag.tone">{{ c.flag.text }}</span>
+              <span class="ml-auto text-sm font-medium text-slate-900">{{ c.nowText }}</span>
+              <span v-if="c.change !== null" class="inline-flex w-14 items-center justify-end gap-0.5 text-2xs font-medium" :class="c.changeTone">
                 <font-awesome-icon :icon="c.change > 0 ? faArrowUp : c.change < 0 ? faArrowDown : faMinus" class="text-[8px]" />{{ c.changeText }}
               </span>
             </span>
@@ -39,7 +39,7 @@
           </button>
         </li>
       </ul>
-      <p class="mt-2 flex flex-wrap justify-between gap-x-4 text-[11px] text-slate-400">
+      <p class="mt-2 flex flex-wrap justify-between gap-x-4 text-2xs text-slate-400">
         <span>{{ startText }} → {{ endText }} · one scale for every room, 0 to {{ metric.format(domain[1]) }}{{ clipped ? ` (${clipped} spike${clipped === 1 ? '' : 's'} above it clipped)` : '' }}{{ (metric.smooth || 1) > 1 ? ` · a ${metric.smooth}-point rolling average` : '' }}{{ metric.refLabel ? ` · dashed: ${metric.refLabel}` : '' }}{{ metric.key === 'stored' ? ' · red: in deficit' : '' }}</span>
         <span>{{ metric.order }}</span>
       </p>
@@ -49,11 +49,12 @@
 
 <script setup>
 import { computed } from 'vue';
-import { faChartGantt, faArrowUp, faArrowDown, faMinus } from '@fortawesome/free-solid-svg-icons';
+import { faArrowUp, faArrowDown, faMinus } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 import TabSwitch from './TabSwitch.vue';
 import { fmtCompact, fmtTime, fmtDateTime } from '../lib/format.js';
 import { usePref } from '../lib/prefs.js';
+import { bankOf, bankTargetOf, atCap, RCL8_CAP } from '../lib/derive.js';
 
 const props = defineProps({
   rooms: { type: Array, default: () => [] },
@@ -61,9 +62,6 @@ const props = defineProps({
 });
 defineEmits(['open']);
 
-const stored = (p) => (Number(p.storage_energy) || 0) + (Number(p.terminal_energy) || 0);
-// lib.budget BANK_TARGET default; a room reports the one it plans to.
-const BANK_TARGET = 10000;
 
 // Each measure: how to read a point, its deciding line, which way is good, and
 // how to rank rooms (worst first). Bank change (per-point, mostly noise) and
@@ -74,19 +72,19 @@ const METRICS = [
     key: 'stored', label: 'Bank', area: true, upGood: true, smooth: 1,
     blurb: 'Storage and terminal energy in each room, against its bank target',
     refLabel: 'each room\'s bank target', order: 'furthest under its target first',
-    value: (p) => stored(p), format: (v) => fmtCompact(v),
-    ref: (r) => Number(r.budget?.target) || BANK_TARGET,
+    value: bankOf, format: (v) => fmtCompact(v),
+    ref: bankTargetOf,
     rank: (c) => c.now / (c.ref || 1),
     flag: (c) => (c.ref && c.now < c.ref ? { text: 'under target', tone: 'text-amber-700' } : null),
   },
   {
     key: 'upgrade', label: 'Upgrade', area: false, upGood: true, smooth: 5,
     blurb: 'Energy a tick into each controller',
-    refLabel: 'the RCL8 cap of 15', order: 'RCL8 rooms furthest under the cap first',
+    refLabel: `the RCL8 cap of ${RCL8_CAP}`, order: 'RCL8 rooms furthest under the cap first',
     value: (p) => Number(p.upgrade_per_tick) || 0, format: (v) => `${(+v).toFixed(1)}/t`,
-    ref: (r) => (r.rcl >= 8 ? 15 : null),
+    ref: (r) => (r.rcl >= 8 ? RCL8_CAP : null),
     rank: (c) => (c.ref ? c.recent / c.ref : 2),
-    flag: (c) => (c.ref && c.recent < 14 ? { text: 'under the cap', tone: 'text-amber-700' } : null),
+    flag: (c) => (c.ref && !atCap(c.recent) ? { text: 'under the cap', tone: 'text-amber-700' } : null),
   },
   {
     key: 'busy', label: 'Spawns busy', area: false, upGood: null, smooth: 5,

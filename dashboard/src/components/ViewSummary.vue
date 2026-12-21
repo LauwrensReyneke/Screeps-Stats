@@ -5,8 +5,8 @@
     <div class="flex items-start gap-3">
       <StatusPill v-if="status !== 'neutral'" :level="status" class="mt-[3px]" />
       <div class="min-w-0">
-        <p class="text-[15px] font-medium leading-snug text-slate-900">{{ headline }}</p>
-        <p v-if="detail" class="mt-0.5 text-[13px] text-slate-500">{{ detail }}</p>
+        <p class="text-lg font-medium leading-snug text-slate-900">{{ headline }}</p>
+        <p v-if="detail" class="mt-0.5 text-sm text-slate-500">{{ detail }}</p>
       </div>
     </div>
     <div

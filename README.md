@@ -3,128 +3,95 @@
 A dashboard for a Screeps colony. It reads the stats frame your bot writes
 to **memory segment 0**, stores a history in SQLite, and shows:
 
+Five views watch the colony; two, under **Act**, change it.
+
 - **Overview**, read top to bottom in a few seconds:
-  - **the verdict**: "All clear" or what needs you (distressed rooms, attacks,
-    decaying controllers, starved rooms, CPU over target, the boost chain,
-    credits, a room whose upgrading keeps stopping although its budget allows
-    its usual rate and no rebuild is running, with the cause when the bot
-    reports it: no upgrader, waiting for energy, spawns busy). Each item opens its room or the view that shows it;
-  - **six vital signs**: GCL, CPU (with the bucket), waste, energy, rooms and credits, each with
-    its state in a word (OK, Watch, Act), its limit and its trend. A tile opens
-    its view;
-  - **every room** as a tile, worst first: its state and why, stored energy
-    and its change, and the controller (upgrade rate against the 15 cap at
-    RCL8, otherwise progress to the next level; the rate a room held over
-    the last hour, since one 20-tick frame reads 0 while an upgrader is
-    replaced), with its bank over the range
-    as a sparkline, and its creeps: how many, and how many of each role as
-    icons (a key above the tiles; a miner, lorry or upgrader the room lacks
-    shows at 0 in red). A tile opens the room;
-  - **what limits GCL**, ranked by the progress at stake;
-  - **when**: what happens at the present rate, soonest first (the bucket
-    empty, a room starved, credits at the reserve, the next RCL and GCL, a
-    rebuild done), each with how steady its rate has been;
-  - **since you last looked** (alerts new and resolved, rooms that changed
-    state, settings, rebuild steps; a snapshot is kept in the browser when
-    you leave the page) and **unusual now** (numbers far outside their own
-    usual range: CPU by role, income, upgrading, waste, each room's bank,
-    upgrading and CPU), also flagged on the vital and room tiles;
-  - **this week vs last**: GCL and upgrading a tick, harvest, credits a day,
-    CPU, bucket, creeps, rooms, spawns busy and upgrader time, each with its
-    change, green when better and amber when worse. Rates come only from
-    stretches the history recorded, and the share of each week recorded is
-    shown (the history records only while the API server runs);
-  - **every area**: one card per view with its verdict, its numbers, its
-    trend and its biggest issue, which opens the section it is about.
-- **Rooms:** an overview first, so the charts below are optional: healthy
-  rooms, the bank and its change, RCL8 rooms upgrading at the cap (14 or
-  more of 15), spawns ready; then **highlights**, the top rooms for each
-  question (bank falling, bank growing, upgrading least, most CPU, levels
-  next). A **map** of the rooms on the world grid, coloured by health, bank,
-  upgrading or spawn time, with the remotes (active or paused), the next
-  claim and rooms with hostiles. **Spawns and upgraders**: for each room, what
-  its upgraders spent their time on (upgrading, waiting for energy, fetching,
-  walking, getting boosted, recycling, travelling), how often it had no
-  upgrader at all, and how busy its spawns were, worst upgrading first.
-  **Value per room**: each room's upgrading a tick for each CPU a tick it
-  costs (every room's upgrading adds to GCL), best first against the colony's
-  average, and the share of its own income that reaches its controller; a
-  room under half the average is flagged (below RCL8 it is also paying for
-  its next level). Then a **health matrix** (every room against spawn fill, bank, bank
-  trend, controller, harvest, towers, CPU and threat, coloured OK, Watch or
-  Act with the value in each cell, worst room first); **rooms over time**, a
-  heatmap of each room's bank, bank change, upgrade rate, spawn fill, spawns
-  busy, upgrader time or CPU across the range; and every room in a sortable table: controller level with an ETA to
-  the next RCL, spawn energy, stored energy and its trend, creeps, upgrade
-  rate, room CPU and status. Select a room for its detail drawer.
-- **Waste:** what the colony loses, in energy and in CPU, and to what:
-  energy left in the sources, unaccounted, link losses, decay on the ground,
-  creeps that die early; idle creeps and CPU thrown away at a full bucket;
-  overhead (freight, repairs, creep CPU above the 0.2 floor, end-of-tick
-  writes, collecting the stats). Where the sources' energy goes, the leaks
-  ranked with why each happens and the rooms it happens in, the leaks over
-  time, a room × cause heatmap, and idle creeps by role. Sources, decay, early deaths, idle
-  runs and bucket overflow need the bot's waste metrics (ECO-37).
-- **Systems:** an **overview** first: the costliest phases and roles, where
-  code changes would save most (each role's own logic), the phases that grew
-  over the range, and the rooms costing most. Then CPU usage against the
-  limit and the 85% pixel gate, plus CPU **by role** (table and stacked
-  history) and **by phase**, a heatmap of CPU by role or phase over the
-  range (which one made a spike), and **intents and logic by role**: each
-  role's CPU split into intents (0.2 each, which only fewer actions cut),
-  shared room work, and logic (the bot's own code).
-- **Growth** and **Economy:** GCL and the boost chain; where the energy comes
-  from and goes; **where the credits go** (bought energy, minerals and
-  boosts, power and ops, fees; sales by resource; the net a day, with the
-  biggest cost and the setting that controls it); each room's **mineral**
-  (left in the deposit, held against the keep, sold, and whether it is mined:
-  no extractor, not mined and a stock not selling are flagged; a mineral the
-  chain and the market have enough of shows as "enough held"); remote
-  mining and the colony over time.
-- **Controls:** the bot's strategy settings (bot `lib.strategy`, OPS-01):
-  **suggested now** (the changes the colony's state calls for, each with
-  its reason in numbers: CPU over its limit, credits running toward the
-  reserve, rooms short of a buffer, RCL8 rooms held under the cap, a free
-  GCL slot with claims off); **presets** (Save CPU, Push GCL, Bank energy,
-  Save credits, Defaults) showing what each changes; **every setting** by
-  area (CPU target, remote mining, pixels, bank per room, boost stock target,
-  market buying, credit reserve, buy energy above, mine minerals, claims,
-  automatic rebuilds and their wave) with its value and default; the
-  **recent changes**; and **did it help?**: every change in the last 7 days
-  (from here or typed at the game console) with the 6 hours before it against
-  the 6 after: GCL and upgrading a tick, CPU, credits a day, banked energy and
-  the bucket, a verdict (better, worse, mixed, measuring), and a warning when
-  two changes share a window or the history barely covers it.
-  Each change shows exactly what it does and the console command before it
-  is sent; on a server where actions are off, it gives the command to copy.
-- **Layout:** the **migration** onto modular plans across all rooms: one
-  block per room coloured by its step (planned, banking, moving, done), the
-  rooms rebuilding now with their rate, ETA and whether they have stalled (no
-  change for 2 hours); **what is left to move**, a room × phase grid in the
-  rebuild's removal order with the phase in progress marked and the energy
-  each room costs; and **migration over time**, each room's step across the
-  range. Then each room's modular plan as a map (*Changes*: kept, removed
-  and built; *Plan*; *Now*), where its rebuild stands, what moving costs and
-  saves, the CPU pilot, and buttons to start, pause, resume or stop a room's
-  rebuild and to show its plan in the game.
+  - **the verdict**: "All clear" or how many things need you. One list
+    decides it, and the tab badge, the tab preview and notifications count
+    the same list;
+  - **four decision metrics**: GCL progress an hour, CPU, energy banked a
+    tick and credits, each with its change over the range and a gauge that
+    names what its arc measures (GCL: progress to the next level; CPU:
+    against the limit, target and pixel gate ticked; energy: the share of
+    income reaching controllers; credits: days of runway to the 1M reserve,
+    on a month's arc). Selecting one puts it on the chart;
+  - **needs attention**: alerts, forecasts close enough to act on and the
+    setting changes the colony calls for, worst first. Each row opens its
+    room or view; a suggestion applies from the row (through the same
+    confirm as Controls); any row can be snoozed (an hour, 4 hours, a day)
+    or acknowledged until it changes or gets worse, and set-aside rows wait
+    in their own list. Below 1280px wide the list comes before the chart;
+  - **the chart** of the selected metric, with the lines that decide
+    something (target, limit, reserve; one far off the data is named
+    "off-scale" rather than flattening it) and what happened marked on the
+    time axis;
+  - **rooms to look at**: only the rooms that are not OK (or "all healthy");
+  - folded: **what limits GCL**, **coming up** (what happens at the present
+    rate, soonest first), **what moved** (since you last looked, and numbers
+    far outside their usual range) and **this week vs last**.
+- **Rooms:** the headline (healthy, banked and which way, RCL8 rooms at the
+  cap, spawns ready, as gauges), then **every room in one sortable table**
+  with two column modes: *Summary* (controller with an ETA, spawn energy,
+  upgrading, CPU, bank and its change, creeps and missing roles) and
+  *Vitals* (spawn fill, bank, bank trend, controller, harvest, towers, CPU
+  and threat, each a status cell with its value: the old health matrix).
+  The sort lives in the URL. On a phone the rows stack as cards. Below it,
+  **room by room**, one at a time: the **map** on the world grid (health,
+  bank, upgrading or spawn time; remotes, couriers, the next claim,
+  hostiles), each room **over time** against its target or the cap,
+  **upgraders** (what their time went on, spawns busy) and **value per CPU**.
+- **Growth:** GCL and the boost chain, power and colonisation.
+- **Economy:** where the energy comes from and goes; **energy lost** (left in
+  the sources, unaccounted, links, decay; used, overhead and lost against
+  income; leaks ranked with why and where; over time; by room and cause);
+  **where the credits go** (bought energy, minerals and boosts, power and
+  ops, fees; sales by resource; the net a day, with the biggest cost and the
+  setting that controls it); each room's **mineral**; room policy, buffers,
+  remote mining and the colony over time.
+- **Systems:** an overview (costliest phases and roles, where code changes
+  would save most, what grew, the rooms costing most), CPU against the limit
+  and pixel gate by role and by phase, CPU over time, **CPU lost** (idle
+  creeps, early deaths, a full bucket, overhead), intents and logic by role,
+  and Memory.
+- **Act · Controls:** the bot's strategy settings (bot `lib.strategy`,
+  OPS-01): **suggested now**, **presets** (Save CPU, Push GCL, Bank energy,
+  Save credits, Defaults), **every setting** by area with its value and
+  default, the **recent changes**, and **did it help?**: every change in the
+  last 7 days with the 6 hours before it against the 6 after, a verdict, and
+  a warning when two changes share a window or the history barely covers it.
+  Every change opens a confirm dialog with exactly what it does and the
+  console command before it is sent; on a server where actions are off, it
+  gives the command to copy.
+- **Act · Layout:** the **migration** onto modular plans across all rooms
+  (each room's step, rate, ETA and stalls), **what is left to move** by room
+  and phase, **migration over time**, and each room's plan as a map
+  (*Changes*, *Plan*, *Now*) with what moving costs and saves, the CPU
+  pilot, and buttons to start, pause, resume or stop a room's rebuild.
 
-Every heatmap can switch to a plainer chart (remembered per chart): the
-health matrix to a **list** of what is not OK, room by room; rooms and CPU
-over time to **lines**, one per row with its value now and its change; waste
-by room and the migration's structures left to stacked **bars**.
+Every view carries its state on its tab (a count, or an amber or red dot),
+and hovering a tab shows its verdict without opening it. **Search**
+(Cmd/Ctrl+K or `/`) goes to any view, section, room, room plan, setting or
+suggestion. Every time chart marks what happened in the range: settings
+changed, rebuild stages, levels. A room's drawer holds its whole picture.
+Each detail view leads with its answer in a sentence and its headline
+numbers; long views have a bar to jump between sections; panels that rarely
+change fold to one line.
 
-Each view tab carries its state (a count, or an amber or red dot), so a
-problem shows before the view is opened, and hovering a tab shows its
-verdict and numbers without opening it. **Search** (Cmd/Ctrl+K or `/`) goes
-to any view, section, room, room plan, setting or suggestion. Every time
-chart marks what happened in the range: settings changed (from here or the
-console), rebuild stages, levels. A room's drawer holds its whole picture:
-state and why, its alerts, forecasts and unusual movements, budget, bank
-against target, waste and harvest, and its rebuild. Each detail view leads with its
-answer in a sentence and its headline numbers; long views have a bar to jump
-between their sections, and panels that rarely change (power, colonisation,
-memory) fold to one line until opened. Keys: `1`–`8` switch views, `R`
-refreshes.
+**Links:** the URL says what is on screen, so any state can be linked,
+survives a reload and walks back with the browser's Back:
+`#rooms/W57S27?sort=stored.desc&section=sec-table` (view, open room, the
+rooms table's sort, a section). An old `#waste` link opens Economy at
+energy lost.
+
+**Freshness:** the header shows how old the snapshot is (when the API read
+the game, not when the browser asked) and turns to *Stale*, with the reason,
+when the API serves a cached snapshot or the last refresh failed. Polling
+pauses while the tab is hidden and backs off after errors. If history fails
+to load, the page says so (and offers a retry) instead of showing empty
+charts.
+
+Keys: `1`–`7` switch views, `R` refreshes, `j`/`k` or the arrows move in the
+attention list, arrows move between heatmap cells.
 
 **Notifications:** the bell in the header turns on a browser notification
 for each alert that turns to Act, so the dashboard can sit in a background
@@ -154,23 +121,31 @@ Browser ──► /api/stats   ──► Screeps API (memory segment 0)
 │   └── _db.js          # SQLite schema, migrations, queries
 ├── dashboard/          # Vue 3 + Vite + Tailwind
 │   └── src/
-│       ├── App.vue               # data loading and layout
-│       ├── components/           # header, verdict, vital tiles, room grid, panels, rooms table, room drawer
-│       └── lib/
-│           ├── apex.js           # ApexCharts defaults (Karla, light grid)
-│           ├── derive.js         # ETAs and alerts
-│           ├── health.js         # one state per room and per area (OK / Watch / Act)
-│           ├── waste.js          # energy and CPU lost, by cause and room
-│           ├── migration.js      # the rebuild onto modular plans: steps, what is left, stalls
+│       ├── App.vue               # the shell: header, routing (URL hash), one view, drawer, search, confirm
+│       ├── views/                # Overview, Rooms, Growth, Economy, Systems, Act: Controls and Layout
+│       ├── composables/
+│       │   ├── useColonyData.js      # fetching, polling (paused when hidden, backoff), snapshot age
+│       │   ├── useColonyStatus.js    # every verdict: meters, alerts, the attention list, KPIs, tab states
+│       │   ├── useViewSummaries.js   # each view's sentence, tiles, sections and (on hover) tab preview
+│       │   ├── useStrategyActions.js # the shared confirm-and-send for setting changes
+│       │   ├── usePalette.js         # search items
+│       │   └── useNotify.js          # browser notifications
+│       ├── components/           # header, KPI cards, gauges, chart, attention list, rooms table, panels, drawer
+│       └── lib/                  # pure functions, shared with /api/summary; tests in lib/__tests__
+│           ├── derive.js         # ETAs, alerts, and the one bank and RCL8-cap definition
+│           ├── format.js         # numbers and times: one locale, missing prints as —
+│           ├── route.js          # the URL hash: view, room, sort, section
+│           ├── roomVitals.js     # each room against each vital (the rooms table's Vitals mode)
+│           ├── scale.js          # chart axis bounds that hold still between refreshes
+│           ├── charts.js         # the one ApexCharts build (core + line, area, bar, legend, annotations)
+│           ├── apex.js           # ApexCharts defaults and event marks
+│           ├── tokens.js         # room-map colours
+│           ├── health.js         # one state per room (OK / Watch / Act)
 │           ├── status.js         # the OK / Watch / Act rules, shared with /api/summary
+│           ├── waste.js          # energy and CPU lost, by cause and room
+│           ├── migration.js      # the rebuild onto modular plans
 │           ├── strategy.js       # the bot's settings, presets, checks and suggestions (OPS-01)
-│           ├── forecast.js       # when things happen at the present rate
-│           ├── anomaly.js        # numbers far outside their usual range
-│           ├── events.js         # what happened, marked on the time charts
-│           ├── changes.js        # since you last looked
-│           ├── summary.js        # /api/summary: the colony as one object, and as text
-│           ├── format.js         # number and time formatting
-│           └── prefs.js          # UI preferences in localStorage
+│           ├── forecast.js, anomaly.js, events.js, changes.js, summary.js, prefs.js, ...
 ├── server.js           # local Express wrapper around api/*.js
 └── vercel.json
 ```
@@ -215,6 +190,14 @@ cd dashboard && API_PORT=8081 npx vite --port 8001
 
 A snapshot is stored whenever `/api/stats` reads a new stats frame: at most
 once a minute, and only while the dashboard (or something else) is polling.
+
+Checks, in `dashboard/`:
+
+```bash
+npm test        # Vitest: the lib/ functions the dashboard and /api/summary share
+npm run lint    # ESLint with eslint-plugin-vue
+npm run check   # lint, test and build
+```
 
 ---
 

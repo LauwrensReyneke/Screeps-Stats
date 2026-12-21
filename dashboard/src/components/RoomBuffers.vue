@@ -1,5 +1,5 @@
 <template>
-  <Panel v-if="rows.length" title="Room energy buffers" :icon="faBatteryHalf" :subtitle="subtitle">
+  <Panel v-if="rows.length" title="Room energy buffers" :subtitle="subtitle">
     <template #info>
       Energy each room can draw on, as the bot counts it: storage plus the terminal above its 5K market
       reserve, on one scale so rooms compare. The tick is the room's <b>bank target</b> (the Bank per room setting, 10K by default). Each room plans its
@@ -15,20 +15,18 @@
 
 <script setup>
 import { computed } from 'vue';
-import { faBatteryHalf } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 import MeterList from './MeterList.vue';
 import { fmtCompact } from '../lib/format.js';
+import { bankTargetOf, usableBank, BANK_TARGET } from '../lib/derive.js';
 
 const props = defineProps({ rooms: { type: Array, default: () => [] } });
 const emit = defineEmits(['open']);
 
-// lib.budget BANK_TARGET (ECO-30); a room's own figure when it sends one.
-const BANK_TARGET = 10000;
-const targetOf = (r) => Number(r.budget?.target) || BANK_TARGET;
-// lib.economy: the terminal's first 5K pays market freight and is not counted.
-const TERMINAL_RESERVE = 5000;
-const usable = (r) => (Number(r.storageEnergy) || 0) + Math.max(0, (Number(r.terminalEnergy) || 0) - TERMINAL_RESERVE);
+// A room's own bank target when it sends one; the terminal's first 5K pays
+// market freight and is not counted (lib/derive.js).
+const targetOf = bankTargetOf;
+const usable = usableBank;
 
 const owned = computed(() => props.rooms.filter((r) => r.owned));
 // One scale for every row: the fullest room, at least twice the deficit line.
@@ -52,7 +50,7 @@ const rows = computed(() => owned.value.map((r) => {
     display: fmtCompact(e),
     status,
     markers: [{ at: target, label: `bank target ${fmtCompact(target)}` }],
-    title: `${r.name}: ${Math.round(e).toLocaleString('en')} usable (storage ${fmtCompact(r.storageEnergy || 0)}, terminal ${fmtCompact(r.terminalEnergy || 0)}) · ${r.policy}`,
+    title: `${r.name}: ${Math.round(e).toLocaleString('en')} usable (storage ${fmtCompact(r.storageEnergy)}, terminal ${fmtCompact(r.terminalEnergy)}) · ${r.policy}`,
     onClick: () => emit('open', r.name),
   };
 }).sort((a, b) => a.value - b.value));

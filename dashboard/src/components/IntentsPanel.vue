@@ -1,7 +1,7 @@
 <template>
   <!-- Each role's CPU split into what the code can cut and what it cannot:
        intents cost 0.2 each, whatever the code; logic is ours. -->
-  <Panel title="Intents and logic by role" :icon="faCodeBranch" :subtitle="subtitle">
+  <Panel title="Intents and logic by role" :subtitle="subtitle">
     <template #info>
       CPU a tick for each creep role (bot lib.profile), in three parts. <b>Intents</b>: each action that changes
       the world (move, harvest, transfer, upgrade, ...) costs 0.2 CPU, so this part only falls with fewer
@@ -10,19 +10,19 @@
       where to look for savings.
     </template>
 
-    <p v-if="!rows.length" class="py-6 text-center text-[13px] text-slate-400">No role accounting in this frame yet.</p>
+    <p v-if="!rows.length" class="py-6 text-center text-sm text-slate-400">No role accounting in this frame yet.</p>
     <template v-else>
       <div class="space-y-2">
         <div v-for="r in rows" :key="r.role" class="grid grid-cols-[8.5rem_1fr_4.5rem] items-center gap-3">
           <div class="flex min-w-0 items-center gap-1.5">
             <font-awesome-icon :icon="r.icon" class="w-3.5 text-xs text-slate-400" />
-            <span class="truncate text-[13px] font-medium text-slate-900">{{ r.label }}</span>
-            <span class="text-[11px] tabular-nums text-slate-400">{{ r.runs.toFixed(0) }}</span>
+            <span class="truncate text-sm font-medium text-slate-900">{{ r.label }}</span>
+            <span class="text-2xs tabular-nums text-slate-400">{{ r.runs.toFixed(0) }}</span>
           </div>
           <div class="flex h-2.5 gap-px overflow-hidden rounded-full bg-slate-100" :style="{ width: `${Math.max(2, (r.cpu / max) * 100)}%` }">
             <div v-for="p in r.parts" :key="p.key" :class="p.cls" :style="{ width: `${p.share * 100}%` }" :title="`${p.label}: ${p.value.toFixed(2)} CPU a tick (${Math.round(p.share * 100)}%)`"></div>
           </div>
-          <div class="text-right text-[13px] font-medium tabular-nums text-slate-900" :title="`logic ${(r.logicPerRun * 1000).toFixed(0)} mCPU a run`">{{ r.cpu.toFixed(2) }}</div>
+          <div class="text-right text-sm font-medium tabular-nums text-slate-900" :title="`logic ${(r.logicPerRun * 1000).toFixed(0)} mCPU a run`">{{ r.cpu.toFixed(2) }}</div>
         </div>
       </div>
       <ul class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
@@ -37,7 +37,6 @@
 
 <script setup>
 import { computed } from 'vue';
-import { faCodeBranch } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 import { roleInfo } from '../lib/roles.js';
 

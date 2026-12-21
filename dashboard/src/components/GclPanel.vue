@@ -1,5 +1,5 @@
 <template>
-  <Panel title="GCL push" :icon="faArrowUpRightDots" :subtitle="subtitle">
+  <Panel title="GCL push" :subtitle="subtitle">
     <template #info>
       GCL grows by controller progress, and the goal is to bring <b>next level</b> down.
       Progress is energy times boost: an upgrader boosted with XGH2O makes two
@@ -13,16 +13,16 @@
     <div class="grid grid-cols-1 gap-5 xl:grid-cols-5">
       <div class="xl:col-span-2">
         <div class="flex items-baseline justify-between">
-          <h3 class="text-[13px] font-medium text-slate-900">Time to next level</h3>
-          <span class="text-[12px] text-slate-500">lower is better</span>
+          <h3 class="text-sm font-medium text-slate-900">Time to next level</h3>
+          <span class="text-xs text-slate-500">lower is better</span>
         </div>
         <ApexChart v-if="trend.eta.length > 1" type="line" height="250" :options="etaOptions" :series="etaSeries" />
         <EmptyChart v-else :height="250">Needs a few more points in this range.</EmptyChart>
       </div>
       <div class="xl:col-span-3">
         <div class="flex items-baseline justify-between">
-          <h3 class="text-[13px] font-medium text-slate-900">Controller progress per room</h3>
-          <div class="flex items-center gap-3 text-[12px] text-slate-500">
+          <h3 class="text-sm font-medium text-slate-900">Controller progress per room</h3>
+          <div class="flex items-center gap-3 text-xs text-slate-500">
             <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full" :style="{ background: PALETTE.indigo }"></span>GCL focus</span>
             <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full" :style="{ background: BAR_BOOSTED }"></span>boosted</span>
             <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full" :style="{ background: BAR_PLAIN }"></span>other</span>
@@ -37,12 +37,11 @@
 
 <script setup>
 import { computed } from 'vue';
-import ApexChart from 'vue3-apexcharts';
-import { faArrowUpRightDots } from '@fortawesome/free-solid-svg-icons';
+import ApexChart from '../lib/charts.js';
 import Panel from './Panel.vue';
 import EmptyChart from './EmptyChart.vue';
 import { base, chrome, PALETTE, stableOptions } from '../lib/apex.js';
-import { fmtCompact, fmtInt } from '../lib/format.js';
+import { fmtCompact } from '../lib/format.js';
 import { etaTrend } from '../lib/derive.js';
 
 const props = defineProps({

@@ -2,7 +2,7 @@
 // tiles and tabs and the /api/summary endpoint both read these, so a person
 // and an agent always see the same verdict.
 
-import { CREDIT_FLOOR } from './derive.js';
+import { CREDIT_FLOOR, budgetUnderCap } from './derive.js';
 import { worst } from './health.js';
 
 /** CPU against its target and limit. */
@@ -54,4 +54,4 @@ export function wasteStatus(lost, potential) {
 export const isShort = (r) => r.policy === 'deficit' || r.policy === 'bootstrap';
 
 /** RCL8 rooms whose budget holds upgrading under the 15 cap. */
-export const underCapRooms = (rooms) => rooms.filter((r) => r.owned && r.rcl >= 8 && r.budget && r.budget.allowance < 14.5);
+export const underCapRooms = (rooms) => rooms.filter(budgetUnderCap);

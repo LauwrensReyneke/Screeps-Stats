@@ -6,20 +6,21 @@
         <span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-ink ring-1 ring-inset ring-white/10">
           <img :src="logo" alt="" class="h-3.5 w-auto" />
         </span>
-        <span class="text-[14px] font-semibold tracking-tight text-slate-900">Colony</span>
+        <span class="text-base font-semibold tracking-tight text-slate-900">Colony</span>
         <span class="text-slate-300" aria-hidden="true">/</span>
-        <span class="truncate text-[14px] text-slate-500">{{ currentLabel }}</span>
+        <span class="truncate text-base text-slate-500">{{ currentLabel }}</span>
       </div>
 
       <div class="ml-auto flex flex-wrap items-center gap-2">
-        <!-- Live state: a dot and a word, the tick on hover. -->
+        <!-- Live state: a dot, a word and how old the snapshot is (when the
+             API read the game, not when the browser asked); why, when stale. -->
         <span
-          class="hidden items-center gap-1.5 pr-1 text-[12px] text-slate-500 md:inline-flex"
-          :title="tick ? `Game tick ${fmtInt(tick)}${shardCount ? ` · ${shardCount} shard${shardCount === 1 ? '' : 's'}` : ''}` : ''"
+          class="hidden items-center gap-1.5 pr-1 text-xs text-slate-500 md:inline-flex"
+          :title="liveTitle"
         >
           <span class="size-1.5 rounded-full" :class="dotClass"></span>
           <span class="font-medium text-slate-700">{{ statusLabel }}</span>
-          <span v-if="updatedAgo !== null" class="font-mono text-[11px] text-slate-400">{{ updatedAgo }}</span>
+          <span v-if="snapshotAge !== null" class="font-mono text-2xs text-slate-400">{{ fmtAgo(snapshotAge) }} old</span>
         </span>
 
         <!-- Command bar trigger. -->
@@ -29,11 +30,11 @@
           aria-label="Search or jump to (Cmd K)"
           @click="$emit('search')"
         >
-          <span class="inline-flex items-center gap-2"><font-awesome-icon :icon="faMagnifyingGlass" class="text-[11px]" />Search or jump to…</span>
+          <span class="inline-flex items-center gap-2"><font-awesome-icon :icon="faMagnifyingGlass" class="text-2xs" />Search or jump to…</span>
           <kbd class="kbd">⌘K</kbd>
         </button>
         <button type="button" class="btn-icon lg:hidden" aria-label="Search (Cmd K)" @click="$emit('search')">
-          <font-awesome-icon :icon="faMagnifyingGlass" class="text-[12px]" />
+          <font-awesome-icon :icon="faMagnifyingGlass" class="text-xs" />
         </button>
 
         <!-- Range -->
@@ -42,7 +43,7 @@
           <RadioGroupOption v-for="opt in ranges" :key="opt.key" v-slot="{ checked }" :value="opt.key" as="template">
             <button
               type="button"
-              class="h-full rounded-[5px] px-2 text-[12px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+              class="h-full rounded-[5px] px-2 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
               :class="checked ? 'bg-slate-100 text-slate-900' : 'text-slate-500 hover:text-slate-900'"
             >{{ opt.label }}</button>
           </RadioGroupOption>
@@ -51,15 +52,15 @@
         <!-- Shard -->
         <Listbox v-if="shards.length > 1" :modelValue="shard" as="div" class="relative" @update:modelValue="$emit('update:shard', $event)">
           <ListboxButton class="btn-outline">
-            <span class="font-mono text-[12px]">{{ shard === 'all' ? 'All shards' : shard }}</span>
+            <span class="font-mono text-xs">{{ shard === 'all' ? 'All shards' : shard }}</span>
             <font-awesome-icon :icon="faChevronDown" class="text-[9px] text-slate-400" />
           </ListboxButton>
           <transition leave-active-class="transition duration-100" leave-from-class="opacity-100" leave-to-class="opacity-0">
-            <ListboxOptions class="overlay absolute right-0 z-30 mt-1 w-40 overflow-hidden rounded-lg p-1 text-[13px] focus:outline-none">
+            <ListboxOptions class="overlay absolute right-0 z-30 mt-1 w-40 overflow-hidden rounded-lg p-1 text-sm focus:outline-none">
               <ListboxOption v-for="opt in ['all', ...shards]" :key="opt" v-slot="{ active, selected }" :value="opt">
                 <li class="flex cursor-pointer items-center justify-between rounded-md px-2 py-1.5" :class="active ? 'bg-slate-100 text-slate-900' : 'text-slate-700'">
-                  <span class="font-mono text-[12px]">{{ opt === 'all' ? 'All shards' : opt }}</span>
-                  <font-awesome-icon v-if="selected" :icon="faCheck" class="text-[11px] text-slate-500" />
+                  <span class="font-mono text-xs">{{ opt === 'all' ? 'All shards' : opt }}</span>
+                  <font-awesome-icon v-if="selected" :icon="faCheck" class="text-2xs text-slate-500" />
                 </li>
               </ListboxOption>
             </ListboxOptions>
@@ -75,14 +76,14 @@
           :aria-label="NOTIFY_TITLE[notify]" :title="NOTIFY_TITLE[notify]" :aria-pressed="notify === 'on'"
           @click="$emit('notify')"
         >
-          <font-awesome-icon :icon="notify === 'on' ? faBell : faBellSlash" class="text-[12px]" />
+          <font-awesome-icon :icon="notify === 'on' ? faBell : faBellSlash" class="text-xs" />
         </button>
         <button type="button" class="btn-icon" :aria-label="`Theme: ${themeLabel}. Click to change`" :title="`Theme: ${themeLabel}`" @click="cycleTheme">
-          <font-awesome-icon :icon="themeIcon" class="text-[12px]" />
+          <font-awesome-icon :icon="themeIcon" class="text-xs" />
         </button>
 
         <button type="button" class="btn-primary px-2.5 sm:px-3" :disabled="refreshing" aria-label="Refresh" aria-keyshortcuts="R" @click="$emit('refresh')">
-          <font-awesome-icon :icon="faRotateRight" class="text-[11px]" :class="{ 'animate-spin': refreshing }" />
+          <font-awesome-icon :icon="faRotateRight" class="text-2xs" :class="{ 'animate-spin': refreshing }" />
           <span class="hidden sm:inline">Refresh</span>
         </button>
       </div>
@@ -90,9 +91,15 @@
 
     <!-- Views. Scrolls sideways on a narrow screen and never shows a bar. -->
     <nav class="no-scrollbar mx-auto flex w-full max-w-[1400px] gap-5 overflow-x-auto overflow-y-hidden px-4 sm:px-8" aria-label="Views">
+      <template v-for="(v, i) in views" :key="v.key">
+      <!-- The views that change the game sit apart, under Act. -->
+      <span v-if="v.group && v.group !== views[i - 1]?.group" class="flex shrink-0 items-center gap-2 pl-1" aria-hidden="true">
+        <span class="h-4 w-px bg-slate-200"></span>
+        <span class="text-2xs font-medium uppercase tracking-[0.06em] text-slate-400">{{ v.group }}</span>
+      </span>
       <button
-        v-for="(v, i) in views" :key="v.key" type="button"
-        class="relative flex h-10 shrink-0 items-center gap-1.5 text-[13px] font-medium transition-colors focus:outline-none focus-visible:text-slate-900"
+        type="button"
+        class="relative flex h-10 shrink-0 items-center gap-1.5 text-sm font-medium transition-colors focus:outline-none focus-visible:text-slate-900"
         :class="view === v.key ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'"
         :aria-current="view === v.key ? 'page' : undefined"
         :aria-describedby="peek && peek.key === v.key ? 'tab-peek' : undefined"
@@ -105,7 +112,7 @@
         <!-- A count when there are things to look at, else a dot when not OK. -->
         <span
           v-if="badges[v.key]?.count"
-          class="min-w-[18px] rounded-full px-1.5 text-center text-[11px] font-medium leading-[18px]"
+          class="min-w-[18px] rounded-full px-1.5 text-center text-2xs font-medium leading-[18px]"
           :class="badges[v.key].level === 'critical' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'"
           :aria-label="`${badges[v.key].count} ${STATE_WORD[badges[v.key].level] || ''}`"
         >{{ badges[v.key].count }}</span>
@@ -116,25 +123,26 @@
         ></span>
         <span v-if="view === v.key" class="absolute inset-x-0 -bottom-px h-[1.5px] bg-slate-900"></span>
       </button>
+      </template>
     </nav>
 
     <!-- A view's verdict on hover, without opening it. -->
     <Transition enter-active-class="transition duration-100" enter-from-class="opacity-0 -translate-y-0.5" leave-active-class="transition duration-75" leave-to-class="opacity-0">
       <div
-        v-if="peek && previews[peek.key]" id="tab-peek" role="tooltip"
+        v-if="peek && peekData" id="tab-peek" role="tooltip"
         class="overlay pointer-events-none fixed z-50 w-80 rounded-lg p-3"
         :style="{ left: `${peek.x}px`, top: `${peek.y}px` }"
       >
-        <p class="flex items-center gap-2 text-[12px] text-slate-500">
+        <p class="flex items-center gap-2 text-xs text-slate-500">
           {{ peek.label }} <kbd class="kbd">{{ peek.n }}</kbd>
-          <StatusPill v-if="previews[peek.key].status !== 'good'" class="ml-auto" :level="previews[peek.key].status" />
+          <StatusPill v-if="peekData.status !== 'good'" class="ml-auto" :level="peekData.status" />
         </p>
-        <p class="mt-1.5 text-[13px] font-medium leading-snug text-slate-900">{{ previews[peek.key].headline }}</p>
-        <p v-if="previews[peek.key].detail" class="mt-0.5 line-clamp-3 text-[12px] text-slate-500">{{ previews[peek.key].detail }}</p>
-        <dl v-if="previews[peek.key].stats?.length" class="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-slate-200 pt-2.5">
-          <div v-for="st in previews[peek.key].stats" :key="st.label" class="min-w-0">
-            <dt class="truncate text-[11px] text-slate-500">{{ st.label }}</dt>
-            <dd class="truncate text-[13px] font-medium text-slate-900">{{ st.value }}</dd>
+        <p class="mt-1.5 text-sm font-medium leading-snug text-slate-900">{{ peekData.headline }}</p>
+        <p v-if="peekData.detail" class="mt-0.5 line-clamp-3 text-xs text-slate-500">{{ peekData.detail }}</p>
+        <dl v-if="peekData.stats?.length" class="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-slate-200 pt-2.5">
+          <div v-for="st in peekData.stats" :key="st.label" class="min-w-0">
+            <dt class="truncate text-2xs text-slate-500">{{ st.label }}</dt>
+            <dd class="truncate text-sm font-medium text-slate-900">{{ st.value }}</dd>
           </div>
         </dl>
       </div>
@@ -151,7 +159,7 @@ import {
 import StatusPill from './StatusPill.vue';
 import { themePref, cycleTheme } from '../lib/theme.js';
 import logo from '../assets/screeps.svg';
-import { fmtInt } from '../lib/format.js';
+import { fmtInt, fmtAgo } from '../lib/format.js';
 
 const props = defineProps({
   ranges: { type: Array, required: true },
@@ -159,14 +167,17 @@ const props = defineProps({
   shards: { type: Array, default: () => [] },
   shard: { type: String, default: 'all' },
   status: { type: String, default: 'loading' },
-  updatedAgo: { type: String, default: null },
+  // How old the snapshot on screen is (ms), and why it is stale when it is.
+  snapshotAge: { type: Number, default: null },
+  staleReason: { type: String, default: '' },
   tick: { type: Number, default: 0 },
   refreshing: { type: Boolean, default: false },
   views: { type: Array, default: () => [] },
   view: { type: String, default: 'overview' },
   badges: { type: Object, default: () => ({}) },
-  // { view: { headline, detail, status, stats: [{ label, value }] } }
-  previews: { type: Object, default: () => ({}) },
+  // (key) => { headline, detail, status, stats: [{ label, value }] }: built
+  // for the hovered tab only.
+  previewFor: { type: Function, default: () => null },
   // Browser notifications: on | off | blocked | unsupported
   notify: { type: String, default: 'unsupported' },
 });
@@ -196,6 +207,12 @@ function peekOff() {
 // A view opened by any route (keys, search, a link) closes the preview.
 watch(() => props.view, peekOff);
 
+const peekData = computed(() => (peek.value ? props.previewFor(peek.value.key) : null));
+const liveTitle = computed(() => [
+  props.tick ? `Game tick ${fmtInt(props.tick)}` : null,
+  shardCount.value ? `${shardCount.value} shard${shardCount.value === 1 ? '' : 's'}` : null,
+  props.staleReason ? `Stale: ${props.staleReason}` : null,
+].filter(Boolean).join(' · '));
 const currentLabel = computed(() => props.views.find((v) => v.key === props.view)?.label || '');
 // Only states worth a glance get a dot.
 const DOT = { warning: 'bg-amber-500', critical: 'bg-rose-500' };

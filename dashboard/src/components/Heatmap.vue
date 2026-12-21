@@ -10,21 +10,21 @@
     <!-- The same numbers as a plainer chart: lines over time, bars of a
          breakdown, or a list of what is wrong. Remembered per chart. -->
     <div v-if="alt" class="mb-2 flex items-center justify-end gap-2">
-      <span class="text-[12px] text-slate-500">Show as</span>
+      <span class="text-xs text-slate-500">Show as</span>
       <TabSwitch v-model="mode" :tabs="[{ key: 'heatmap', label: 'Heatmap' }, { key: alt, label: ALT_LABEL[alt] }]" />
     </div>
 
     <!-- ── Lines: one small line per row, its value now and its change ──── -->
     <ul v-if="mode === 'lines'" class="flex flex-col divide-y divide-slate-200" :aria-label="`${label} as lines`">
-      <li class="grid items-end gap-3 pb-1 text-[12px] text-slate-500" :style="{ gridTemplateColumns: linesGrid }">
+      <li class="grid items-end gap-3 pb-1 text-xs text-slate-500" :style="{ gridTemplateColumns: linesGrid }">
         <span></span><span>{{ cols[0]?.title || cols[0]?.label }} → {{ cols.at(-1)?.title || cols.at(-1)?.label }}</span>
         <span class="text-right">Now</span><span class="text-right">{{ scale === 'diverging' ? 'Net' : 'Change' }}</span>
       </li>
       <li v-for="(r, i) in rows" :key="r.key" class="grid items-center gap-3 py-1" :style="{ gridTemplateColumns: linesGrid }">
-        <button v-if="rowClick" type="button" class="min-w-0 truncate text-left text-xs font-medium text-slate-800 hover:text-slate-900" :class="isRoom(r.label) ? 'font-mono text-[11.5px]' : ''" @click="$emit('row', r.key)">
-          {{ r.label }}<span v-if="r.sub" class="ml-1 text-[10px] font-semibold text-slate-400">{{ r.sub }}</span>
+        <button v-if="rowClick" type="button" class="min-w-0 truncate text-left text-xs font-medium text-slate-800 hover:text-slate-900" :class="isRoom(r.label) ? 'font-mono text-2xs' : ''" @click="$emit('row', r.key)">
+          {{ r.label }}<span v-if="r.sub" class="ml-1 text-2xs font-semibold text-slate-400">{{ r.sub }}</span>
         </button>
-        <span v-else class="min-w-0 truncate text-xs font-medium text-slate-800" :class="isRoom(r.label) ? 'font-mono text-[11.5px]' : ''">{{ r.label }}<span v-if="r.sub" class="ml-1 text-[10px] font-semibold text-slate-400">{{ r.sub }}</span></span>
+        <span v-else class="min-w-0 truncate text-xs font-medium text-slate-800" :class="isRoom(r.label) ? 'font-mono text-2xs' : ''">{{ r.label }}<span v-if="r.sub" class="ml-1 text-2xs font-semibold text-slate-400">{{ r.sub }}</span></span>
         <svg viewBox="0 0 100 28" preserveAspectRatio="none" class="h-8 w-full overflow-visible" role="img" :aria-label="`${r.label}: ${lineSummary(i)}`">
           <line v-if="lineZero !== null" x1="0" x2="100" :y1="lineZero" :y2="lineZero" class="stroke-slate-300" stroke-width="1" vector-effect="non-scaling-stroke" stroke-dasharray="2 2" />
           <polyline v-if="linePoints(i)" :points="linePoints(i)" fill="none" stroke-width="1.75" vector-effect="non-scaling-stroke" stroke-linejoin="round" :style="{ stroke: `rgb(var(--c-${seqHue(hue)}-500))` }" />
@@ -38,17 +38,17 @@
     <div v-else-if="mode === 'bars'" :aria-label="`${label} as bars`">
       <ul class="flex flex-col gap-1.5">
         <li v-for="(r, i) in rows" :key="r.key" class="grid items-center gap-3" :style="{ gridTemplateColumns: `${labelWidth} 1fr 4.5rem` }">
-          <button v-if="rowClick" type="button" class="min-w-0 truncate text-left text-xs font-medium text-slate-800 hover:text-slate-900" :class="isRoom(r.label) ? 'font-mono text-[11.5px]' : ''" @click="$emit('row', r.key)">
-            {{ r.label }}<span v-if="r.sub" class="ml-1 text-[10px] font-semibold text-slate-400">{{ r.sub }}</span>
+          <button v-if="rowClick" type="button" class="min-w-0 truncate text-left text-xs font-medium text-slate-800 hover:text-slate-900" :class="isRoom(r.label) ? 'font-mono text-2xs' : ''" @click="$emit('row', r.key)">
+            {{ r.label }}<span v-if="r.sub" class="ml-1 text-2xs font-semibold text-slate-400">{{ r.sub }}</span>
           </button>
-          <span v-else class="min-w-0 truncate text-xs font-medium text-slate-800" :class="isRoom(r.label) ? 'font-mono text-[11.5px]' : ''">{{ r.label }}</span>
+          <span v-else class="min-w-0 truncate text-xs font-medium text-slate-800" :class="isRoom(r.label) ? 'font-mono text-2xs' : ''">{{ r.label }}</span>
           <span class="flex h-4 w-full gap-[2px] overflow-hidden rounded" :title="barTitle(i)">
             <span v-for="seg in barSegs(i)" :key="seg.key" class="h-full first:rounded-l last:rounded-r" :style="{ width: `${(seg.v / barMax) * 100}%`, background: seg.color }"></span>
           </span>
           <span class="text-right text-xs font-medium tabular-nums text-slate-900">{{ format(barTotal(i)) }}</span>
         </li>
       </ul>
-      <ul class="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+      <ul class="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-2xs text-slate-500">
         <li v-for="g in barGroups" :key="g.key" class="flex items-center gap-1.5"><span class="size-2.5 rounded-sm" :style="{ background: g.color }"></span>{{ g.label }}</li>
       </ul>
     </div>
@@ -57,12 +57,12 @@
     <div v-else-if="mode === 'list'" :aria-label="`${label} as a list`">
       <ul class="flex flex-col divide-y divide-slate-200">
         <li v-for="x in listRows.flagged" :key="x.row.key" class="flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5">
-          <button type="button" class="w-24 shrink-0 truncate text-left font-mono text-[12.5px] font-medium text-slate-900 hover:text-slate-600" @click="$emit('row', x.row.key)">{{ x.row.label }}</button>
+          <button type="button" class="w-24 shrink-0 truncate text-left font-mono text-xs font-medium text-slate-900 hover:text-slate-600" @click="$emit('row', x.row.key)">{{ x.row.label }}</button>
           <span v-for="c in x.cells" :key="c.col" class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium" :class="c.status === 'critical' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'" :title="c.note || ''">
             {{ c.col }} {{ c.text }}<span v-if="c.note" class="font-semibold opacity-75">· {{ c.note }}</span>
           </span>
         </li>
-        <li v-if="!listRows.flagged.length" class="py-2 text-[13px] text-slate-500">Nothing out of line.</li>
+        <li v-if="!listRows.flagged.length" class="py-2 text-sm text-slate-500">Nothing out of line.</li>
       </ul>
       <p v-if="listRows.fine.length" class="mt-2 text-xs text-slate-500">
         <span class="font-medium text-slate-700">All fine:</span> {{ listRows.fine.map((r) => r.label).join(', ') }}
@@ -70,34 +70,47 @@
     </div>
 
     <template v-else>
-    <div class="grid gap-[2px]" :style="{ gridTemplateColumns: `${labelWidth} repeat(${cols.length}, minmax(0, 1fr))` }" role="table" :aria-label="label">
-      <!-- column heads -->
-      <div role="columnheader"></div>
-      <div
-        v-for="(c, j) in cols" :key="`h${c.key}`" role="columnheader"
-        class="whitespace-nowrap pb-1 text-[12px] text-slate-500"
-        :class="[headAlign, headEvery > 1 ? 'overflow-visible' : 'truncate']"
-        :title="c.title || c.label"
-      >{{ showHead(j) ? c.label : '' }}</div>
+    <!-- A grid: one tab stop (the cell last visited), arrow keys move
+         between cells, Home/End to a row's ends, and the focused cell shows
+         its card as hovering does. Rows are display: contents, so the cells
+         stay on the one CSS grid. -->
+    <div
+      ref="gridEl" class="grid gap-[2px]" :style="{ gridTemplateColumns: `${labelWidth} repeat(${cols.length}, minmax(0, 1fr))` }"
+      role="grid" :aria-label="label" :aria-rowcount="rows.length + 1" :aria-colcount="cols.length + 1"
+      @keydown="onGridKey"
+    >
+      <div role="row" class="contents">
+        <div role="columnheader"></div>
+        <div
+          v-for="(c, j) in cols" :key="`h${c.key}`" role="columnheader"
+          class="whitespace-nowrap pb-1 text-xs text-slate-500"
+          :class="[headAlign, headEvery > 1 ? 'overflow-visible' : 'truncate']"
+          :title="c.title || c.label"
+        >{{ showHead(j) ? c.label : '' }}</div>
+      </div>
 
-      <template v-for="(r, i) in rows" :key="r.key">
+      <div v-for="(r, i) in rows" :key="r.key" role="row" class="contents">
         <div role="rowheader" class="flex min-w-0 items-center pr-2" :style="{ height: cellHeight }">
           <button
             v-if="r.clickable !== false && rowClick" type="button"
-            class="min-w-0 truncate text-left text-xs font-medium text-slate-800 hover:text-slate-900" :class="isRoom(r.label) ? 'font-mono text-[11.5px]' : ''"
+            class="min-w-0 truncate text-left text-xs font-medium text-slate-800 hover:text-slate-900" :class="isRoom(r.label) ? 'font-mono text-2xs' : ''"
             @click="$emit('row', r.key)"
-          >{{ r.label }}<span v-if="r.sub" class="ml-1 text-[10px] font-semibold text-slate-400">{{ r.sub }}</span></button>
-          <span v-else class="min-w-0 truncate text-xs font-medium text-slate-800" :class="isRoom(r.label) ? 'font-mono text-[11.5px]' : ''">{{ r.label }}<span v-if="r.sub" class="ml-1 text-[10px] font-semibold text-slate-400">{{ r.sub }}</span></span>
+          >{{ r.label }}<span v-if="r.sub" class="ml-1 text-2xs font-semibold text-slate-400">{{ r.sub }}</span></button>
+          <span v-else class="min-w-0 truncate text-xs font-medium text-slate-800" :class="isRoom(r.label) ? 'font-mono text-2xs' : ''">{{ r.label }}<span v-if="r.sub" class="ml-1 text-2xs font-semibold text-slate-400">{{ r.sub }}</span></span>
         </div>
         <div
-          v-for="(c, j) in cols" :key="`${r.key}-${c.key}`" role="cell"
-          class="flex min-w-0 items-center justify-center overflow-hidden rounded-[3px] text-[11px] font-medium tabular-nums transition-[outline] duration-75"
+          v-for="(c, j) in cols" :key="`${r.key}-${c.key}`" role="gridcell"
+          :data-cell="`${i}:${j}`" :tabindex="i === cursor.i && j === cursor.j ? 0 : -1"
+          class="flex min-w-0 items-center justify-center overflow-hidden rounded-[3px] text-2xs font-medium tabular-nums transition-[outline] duration-75 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
           :class="[hover && hover.i === i && hover.j === j ? 'outline outline-2 outline-slate-500' : '', cellText(cell(i, j))]"
           :style="{ height: cellHeight, background: color(cell(i, j)) }"
-          :title="`${r.label} · ${c.title || c.label}: ${describe(cell(i, j))}`"
+          :aria-label="`${r.label}, ${c.title || c.label}: ${describe(cell(i, j))}`"
           @mouseenter="(e) => onEnter(e, i, j)"
-        ><span v-if="showValues && cell(i, j)?.text" class="truncate px-1">{{ cell(i, j).text }}</span></div>
-      </template>
+          @focus="(e) => { cursor = { i, j }; onEnter(e, i, j); }"
+          @blur="hover = null"
+          @keydown.enter.prevent="rowClick && r.clickable !== false && $emit('row', r.key)"
+        ><span v-if="showValues && cell(i, j)?.text" class="truncate px-1" aria-hidden="true">{{ cell(i, j).text }}</span></div>
+      </div>
     </div>
 
     <!-- hover card -->
@@ -111,7 +124,7 @@
     </div>
 
     <!-- legend -->
-    <div v-if="legend" class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+    <div v-if="legend" class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-slate-500">
       <template v-if="scale === 'status'">
         <span v-for="s in ['good', 'warning', 'critical']" :key="s" class="flex items-center gap-1.5">
           <span class="size-2.5 rounded-sm" :style="{ background: STATUS_BG[s] }"></span>{{ STATUS_WORD[s] }}
@@ -343,6 +356,24 @@ const listRows = computed(() => {
 });
 
 const rootEl = ref(null);
+const gridEl = ref(null);
+// The grid's one tab stop, and arrow-key movement between cells.
+const cursor = ref({ i: 0, j: 0 });
+function onGridKey(e) {
+  const at = e.target?.dataset?.cell;
+  if (!at) return;
+  const [i, j] = at.split(':').map(Number);
+  const last = { i: props.rows.length - 1, j: props.cols.length - 1 };
+  const next = {
+    ArrowRight: { i, j: Math.min(last.j, j + 1) }, ArrowLeft: { i, j: Math.max(0, j - 1) },
+    ArrowDown: { i: Math.min(last.i, i + 1), j }, ArrowUp: { i: Math.max(0, i - 1), j },
+    Home: { i, j: 0 }, End: { i, j: last.j },
+  }[e.key];
+  if (!next) return;
+  e.preventDefault();
+  cursor.value = next;
+  gridEl.value?.querySelector(`[data-cell="${next.i}:${next.j}"]`)?.focus();
+}
 function onEnter(e, i, j) {
   const r = e.currentTarget.getBoundingClientRect();
   const root = rootEl.value.getBoundingClientRect();

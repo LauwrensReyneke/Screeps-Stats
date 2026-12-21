@@ -1,7 +1,8 @@
 <template>
   <!-- A headline number in a detail view: its label, its state when not OK,
-       the figure, one line of context and, for a ratio, a thin bar against
-       its limit with the thresholds ticked. -->
+       the figure, one line of context and, for a ratio, a gauge (or a thin
+       bar) against its limit with the thresholds ticked. Figures here change
+       in place: only the Overview's KPI cards animate a new value. -->
   <component
     :is="to ? 'button' : 'div'"
     :type="to ? 'button' : undefined"
@@ -11,31 +12,31 @@
     @click="to && $emit('go')"
   >
     <span class="flex items-center justify-between gap-2">
-      <span class="truncate text-[12px] text-slate-500">{{ label }}</span>
+      <span class="truncate text-xs text-slate-500">{{ label }}</span>
       <StatusPill v-if="status === 'warning' || status === 'critical'" :level="status" />
     </span>
 
     <span class="mt-1.5 flex items-end justify-between gap-3">
       <span class="flex min-w-0 items-baseline gap-1.5">
-        <span class="tick-stack">
-          <Transition name="tick">
-            <span :key="String(value)" class="text-[22px] font-semibold leading-tight tracking-[-0.015em] text-slate-900">{{ value }}</span>
-          </Transition>
-        </span>
-        <span v-if="unit" class="text-[12px] text-slate-400">{{ unit }}</span>
-        <span v-if="delta" class="inline-flex items-center gap-0.5 text-[12px] font-medium" :class="deltaClass">
+        <span class="text-xl font-semibold tracking-[-0.015em] text-slate-900">{{ value }}</span>
+        <span v-if="unit" class="text-xs text-slate-400">{{ unit }}</span>
+        <span v-if="delta" class="inline-flex items-center gap-0.5 text-xs font-medium" :class="deltaClass">
           <font-awesome-icon :icon="delta.direction === 'up' ? faArrowUp : delta.direction === 'down' ? faArrowDown : faMinus" class="text-[8px]" />{{ delta.text }}
         </span>
       </span>
-      <Gauge v-if="meter && gauge" class="-mb-1 -mt-2" :value="meter.value" :max="meter.max" :status="meter.status || 'neutral'" :markers="meter.markers || []" :label="label" />
+      <Gauge
+        v-if="meter && gauge" class="-mb-1 -mt-2"
+        :value="meter.value" :max="meter.max" :status="meter.status || 'neutral'" :markers="meter.markers || []"
+        :label="label" :display="meter.display || ''" :caption="meter.caption || ''"
+      />
     </span>
 
     <span v-if="meter && !gauge" class="mt-2 block">
       <Meter :value="meter.value" :max="meter.max" :status="meter.status || 'neutral'" :markers="meter.markers || []" :label="label" thin />
     </span>
-    <span class="mt-1.5 block truncate text-[12px] text-slate-500" :title="sub">{{ sub }}</span>
+    <span class="mt-1.5 block truncate text-xs text-slate-500" :title="sub">{{ sub }}</span>
     <!-- Out of its usual range now (lib/anomaly.js). -->
-    <span v-if="flag" class="mt-0.5 block truncate text-[12px]" :class="flag.bad ? 'text-rose-600' : 'text-emerald-600'" :title="flag.text">
+    <span v-if="flag" class="mt-0.5 block truncate text-xs" :class="flag.bad ? 'text-rose-600' : 'text-emerald-600'" :title="flag.text">
       unusual: {{ flag.short }}
     </span>
   </component>
@@ -58,6 +59,7 @@ const props = defineProps({
   status: { type: String, default: 'neutral' },
   // { text, direction?: up|down|flat, good: true|false|null }
   delta: { type: Object, default: null },
+  // { value, max, status, markers, display?, caption? }
   meter: { type: Object, default: null },
   // Draw the meter as a gauge beside the figure instead of a bar under it.
   gauge: { type: Boolean, default: false },

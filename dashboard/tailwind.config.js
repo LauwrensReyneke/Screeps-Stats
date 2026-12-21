@@ -89,6 +89,24 @@ export default {
       // Inter reads heavier than Karla did: the weights every component
       // already names are stepped down a notch, so hierarchy comes from size
       // and ink, not from weight.
+      // The type scale: seven steps, nothing under 11px. Components name a
+      // step (text-2xs ... text-2xl), never a pixel size.
+      //   2xs 11  captions, keys, axis notes
+      //   xs  12  secondary text, table heads
+      //   sm  13  body, table cells
+      //   base 14 panel titles, emphasised body
+      //   lg  16  view lead sentences, drawer title
+      //   xl  22  view titles, tile figures
+      //   2xl 28  KPI figures
+      fontSize: {
+        '2xs': ['11px', { lineHeight: '16px' }],
+        xs: ['12px', { lineHeight: '16px' }],
+        sm: ['13px', { lineHeight: '18px' }],
+        base: ['14px', { lineHeight: '20px' }],
+        lg: ['16px', { lineHeight: '22px' }],
+        xl: ['22px', { lineHeight: '28px' }],
+        '2xl': ['28px', { lineHeight: '32px' }],
+      },
       fontWeight: {
         medium: '480',
         semibold: '540',

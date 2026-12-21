@@ -1,7 +1,7 @@
 <template>
   <!-- Where each room's upgrader time goes, and how busy its spawns are: why a
        controller is not fed when the budget allows it. Worst first. -->
-  <Panel title="Spawns and upgraders" :icon="faAnglesUp" :subtitle="`over ${rangeLabel}; worst upgrading first, select a room for its detail`">
+  <Panel title="Spawns and upgraders" :subtitle="`over ${rangeLabel}; worst upgrading first, select a room for its detail`">
     <template #info>
       Every tick each upgrader notes what it did (bot lib.activity): <b>upgrading</b> (the upgrade landed),
       <b>waiting for energy</b> (at its spot, empty, the link or container empty too), <b>fetching energy</b>,
@@ -10,10 +10,10 @@
       spawning: near 100%, a room cannot spawn a replacement any sooner.
     </template>
 
-    <p v-if="!rows.length" class="py-6 text-center text-[13px] text-slate-400">The bot reports this from the ECO-45 deploy on.</p>
+    <p v-if="!rows.length" class="py-6 text-center text-sm text-slate-400">The bot reports this from the ECO-45 deploy on.</p>
     <div v-else class="-mx-1 overflow-x-auto px-1">
-      <table class="w-full min-w-[640px] text-[13px]">
-        <thead class="text-left text-[12px] text-slate-500">
+      <table class="w-full min-w-[640px] text-sm">
+        <thead class="text-left text-xs text-slate-500">
           <tr>
             <th class="py-1.5 pr-3 font-normal">Room</th>
             <th class="py-1.5 pr-3 text-right font-normal">Upgraders</th>
@@ -24,7 +24,7 @@
         </thead>
         <tbody>
           <tr v-for="r in rows" :key="r.name" class="cursor-pointer border-t border-slate-200 hover:bg-slate-50" @click="$emit('open', r.name)">
-            <td class="font-mono text-[12.5px] py-2 pr-3 font-medium text-slate-900">{{ r.name }} <span class="ml-1 font-mono text-[11px] font-normal text-slate-400">RCL{{ r.rcl }}</span></td>
+            <td class="font-mono text-xs py-2 pr-3 font-medium text-slate-900">{{ r.name }} <span class="ml-1 font-mono text-2xs font-normal text-slate-400">RCL{{ r.rcl }}</span></td>
             <td class="py-2 pr-3 text-right tabular-nums">{{ r.t ? r.t.upgraders.toFixed(1) : '—' }}</td>
             <td class="py-2 pr-3">
               <div v-if="r.t && r.t.shares.length" class="flex h-3 w-full gap-px overflow-hidden rounded bg-slate-100">
@@ -35,7 +35,7 @@
             <td class="whitespace-nowrap py-2 pr-3 text-right tabular-nums">
               <span class="font-medium" :class="toneOf(r.t?.upgradeShare, 0.85, 0.6)">{{ r.t?.upgradeShare !== null && r.t?.upgradeShare !== undefined ? `${Math.round(r.t.upgradeShare * 100)}%` : '—' }}</span>
               <!-- Time with no upgrader at all: only where there was some (it is 0 almost everywhere). -->
-              <span v-if="r.t?.absent >= 0.03" class="ml-1.5 text-[12px]" :class="r.t.absent >= 0.1 ? 'text-rose-600' : 'text-amber-700'">none {{ Math.round(r.t.absent * 100) }}% of the time</span>
+              <span v-if="r.t?.absent >= 0.03" class="ml-1.5 text-xs" :class="r.t.absent >= 0.1 ? 'text-rose-600' : 'text-amber-700'">none {{ Math.round(r.t.absent * 100) }}% of the time</span>
             </td>
             <td class="py-2 text-right tabular-nums" :class="r.busy >= SPAWN_BUSY_HIGH ? 'font-medium text-amber-600' : 'text-slate-700'">
               {{ r.busy !== null ? `${Math.round(r.busy * 100)}%` : '—' }}
@@ -52,7 +52,6 @@
 
 <script setup>
 import { computed } from 'vue';
-import { faAnglesUp } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 import { ACTS, upgraderTime, spawnBusy, SPAWN_BUSY_HIGH } from '../lib/activity.js';
 

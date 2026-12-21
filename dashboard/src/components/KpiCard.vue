@@ -9,12 +9,12 @@
       type="button"
       class="absolute inset-0 z-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400"
       :aria-pressed="selected"
-      :aria-label="`${label}: ${value}${unit ? ` ${unit}` : ''}${delta ? `, ${deltaWord}` : ''}. Show on the chart`"
+      :aria-label="`${label}: ${value}${unit ? ` ${unit}` : ''}${meter?.caption ? `, gauge ${meter.display || ''} ${meter.caption}` : ''}${delta ? `, ${deltaWord}` : ''}. Show on the chart`"
       @click="$emit('select')"
     ></button>
 
     <div class="pointer-events-none relative flex items-center justify-between gap-2">
-      <span class="truncate text-[13px] text-slate-500">{{ label }}</span>
+      <span class="truncate text-sm text-slate-500">{{ label }}</span>
       <StatusPill v-if="status === 'warning' || status === 'critical'" :level="status" />
     </div>
 
@@ -22,16 +22,22 @@
       <div class="flex min-w-0 items-baseline gap-1.5">
         <span class="tick-stack">
           <Transition name="tick">
-            <span :key="String(value)" class="text-[28px] font-semibold leading-none tracking-[-0.02em] text-slate-900">{{ value }}</span>
+            <span :key="String(value)" class="text-2xl font-semibold leading-none tracking-[-0.02em] text-slate-900" :title="title || undefined">{{ value }}</span>
           </Transition>
         </span>
-        <span v-if="unit" class="truncate text-[13px] text-slate-400">{{ unit }}</span>
+        <span v-if="unit" class="truncate text-sm text-slate-400">{{ unit }}</span>
       </div>
       <!-- The value against its limit, its thresholds ticked. -->
-      <Gauge v-if="meter" class="-mb-1 -mt-3" :value="meter.value" :max="meter.max" :status="meter.status || 'neutral'" :markers="meter.markers || []" :label="`${label} against its limit`" :display="meter.display || ''" />
+      <!-- The gauge names what its arc measures: not always the figure
+           beside it (GCL's figure is a rate, its arc the level's progress). -->
+      <Gauge
+        v-if="meter" class="-mb-1 -mt-3"
+        :value="meter.value" :max="meter.max" :status="meter.status || 'neutral'" :markers="meter.markers || []"
+        :label="label" :display="meter.display || ''" :caption="meter.caption || ''"
+      />
     </div>
 
-    <p class="pointer-events-none relative mt-2.5 flex min-h-[18px] items-center gap-1.5 text-[12px]">
+    <p class="pointer-events-none relative mt-2.5 flex min-h-[18px] items-center gap-1.5 text-xs">
       <template v-if="delta">
         <span class="inline-flex items-center gap-1 font-medium" :class="deltaTone">
           <font-awesome-icon :icon="deltaIcon" class="text-[9px]" />{{ delta.text }}
@@ -40,12 +46,12 @@
       </template>
       <span v-else class="text-slate-400">no change measured yet</span>
     </p>
-    <p class="pointer-events-none relative mt-1 truncate text-[12px] text-slate-500" :title="sub">{{ sub || ' ' }}</p>
+    <p class="pointer-events-none relative mt-1 truncate text-xs text-slate-500" :title="sub"><template v-if="sub">{{ sub }}</template><template v-else>&nbsp;</template></p>
 
     <button
       v-if="to"
       type="button"
-      class="relative z-10 mt-3 inline-flex w-fit items-center gap-1 text-[12px] font-medium text-slate-500 opacity-0 transition-opacity hover:text-slate-900 focus:opacity-100 group-hover:opacity-100"
+      class="relative z-10 mt-3 inline-flex w-fit items-center gap-1 text-xs font-medium text-slate-500 reveal hover:text-slate-900"
       @click="$emit('go')"
     >Open {{ toLabel }} <font-awesome-icon :icon="faArrowRight" class="text-[9px]" /></button>
   </div>
@@ -61,6 +67,8 @@ const props = defineProps({
   label: { type: String, required: true },
   value: { type: [String, Number], default: '—' },
   unit: { type: String, default: '' },
+  // The figure in full, on hover (a compact credit balance).
+  title: { type: String, default: '' },
   sub: { type: String, default: '' },
   // good | warning | critical | neutral
   status: { type: String, default: 'neutral' },

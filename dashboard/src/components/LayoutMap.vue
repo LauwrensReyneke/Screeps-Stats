@@ -14,7 +14,7 @@
         <!-- Structures -->
         <g v-for="s in solids" :key="`s${s.x},${s.y},${s.t},${s.kind}`">
           <rect :x="s.x + 0.1" :y="s.y + 0.1" width="0.8" height="0.8" rx="0.15"
-            :fill="s.kind === 'remove' ? 'none' : TYPE[s.t]?.c || '#999'"
+            :fill="s.kind === 'remove' ? 'none' : TYPE[s.t]?.c || pal.kept"
             :opacity="s.kind === 'keep' && mode === 'changes' ? 0.35 : 1"
             :stroke="s.kind === 'remove' ? pal.remove : s.kind === 'build' ? pal.build : 'none'"
             :stroke-width="s.kind === 'none' || s.kind === 'keep' ? 0 : 0.14"
@@ -27,20 +27,20 @@
           :stroke="r.kind === 'remove' ? pal.remove : r.kind === 'build' ? pal.build : pal.rampart" stroke-width="0.08"
           :stroke-dasharray="r.kind === 'build' ? '0.2 0.12' : undefined" />
         <!-- Sources, mineral, controller -->
-        <circle v-for="s in sources" :key="`src${s.x},${s.y}`" :cx="s.x + 0.5" :cy="s.y + 0.5" r="0.45" fill="#facc15" stroke="#854d0e" stroke-width="0.08" />
-        <circle v-if="mineral" :cx="mineral.x + 0.5" :cy="mineral.y + 0.5" r="0.45" fill="#e5e7eb" stroke="#475569" stroke-width="0.08" />
-        <rect v-if="controller" :x="controller.x" :y="controller.y" width="1" height="1" rx="0.5" fill="#0f172a" stroke="#facc15" stroke-width="0.12" />
+        <circle v-for="s in sources" :key="`src${s.x},${s.y}`" :cx="s.x + 0.5" :cy="s.y + 0.5" r="0.45" :fill="pal.source" :stroke="pal.sourceRing" stroke-width="0.08" />
+        <circle v-if="mineral" :cx="mineral.x + 0.5" :cy="mineral.y + 0.5" r="0.45" :fill="pal.mineral" :stroke="pal.mineralRing" stroke-width="0.08" />
+        <rect v-if="controller" :x="controller.x" :y="controller.y" width="1" height="1" rx="0.5" :fill="pal.controller" :stroke="pal.controllerRing" stroke-width="0.12" />
         <!-- Stationary tiles in the plan -->
         <template v-if="plan && mode !== 'now'">
-          <circle v-if="plan.queen" :cx="plan.queen.x + 0.5" :cy="plan.queen.y + 0.5" r="0.32" fill="#d946ef" />
-          <circle v-for="f in plan.fillers || []" :key="`f${f.x},${f.y}`" :cx="f.x + 0.5" :cy="f.y + 0.5" r="0.26" fill="#22d3ee" />
-          <circle v-for="u in plan.upgrade || []" :key="`u${u.x},${u.y}`" :cx="u.x + 0.5" :cy="u.y + 0.5" r="0.2" fill="#4ade80" opacity="0.8" />
+          <circle v-if="plan.queen" :cx="plan.queen.x + 0.5" :cy="plan.queen.y + 0.5" r="0.32" :fill="PLAN_SPOTS.queen" />
+          <circle v-for="f in plan.fillers || []" :key="`f${f.x},${f.y}`" :cx="f.x + 0.5" :cy="f.y + 0.5" r="0.26" :fill="PLAN_SPOTS.filler" />
+          <circle v-for="u in plan.upgrade || []" :key="`u${u.x},${u.y}`" :cx="u.x + 0.5" :cy="u.y + 0.5" r="0.2" :fill="PLAN_SPOTS.upgrader" opacity="0.8" />
         </template>
         <rect v-if="tile" :x="tile.x" :y="tile.y" width="1" height="1" fill="none" :stroke="pal.cursor" stroke-width="0.1" />
       </svg>
     </div>
     <!-- The tile under the cursor: a fixed line, so it stays in view however the map is scrolled. -->
-    <p class="mt-2 min-h-[2.25rem] rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] leading-snug text-slate-600" aria-live="polite">
+    <p class="mt-2 min-h-[2.25rem] rounded-lg bg-slate-50 px-2.5 py-1.5 text-2xs leading-snug text-slate-600" aria-live="polite">
       <template v-if="tile">
         <span class="font-medium text-slate-900">({{ tile.x }}, {{ tile.y }}) {{ tile.terrain }}</span>
         · now: {{ tile.now || 'empty' }}<template v-if="plan"> · plan: {{ tile.plan || 'nothing' }}</template>
@@ -48,7 +48,7 @@
       </template>
       <span v-else class="text-slate-400">Point at a tile to see what stands there now, what the plan puts there, and what the rebuild does with it.</span>
     </p>
-    <ul class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500">
+    <ul class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-2xs text-slate-500">
       <li v-for="l in legend" :key="l.label" class="flex items-center gap-1">
         <span class="inline-block h-2.5 w-2.5 rounded-sm" :style="l.style"></span>{{ l.label }}
       </li>
@@ -59,6 +59,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { isDark } from '../lib/theme.js';
+import { mapTokens, PLAN_SPOTS, STRUCTURE_COLORS } from '../lib/tokens.js';
 
 const props = defineProps({
   room: { type: String, required: true },
@@ -75,27 +76,16 @@ const props = defineProps({
 
 const MODE_TEXT = { changes: 'what a rebuild keeps, removes and builds', plan: 'the modular plan', now: 'what stands now' };
 
-// Colours by structure type; the same in both themes (they sit on a mid tone).
-const TYPE = {
-  spawn: { c: '#f59e0b', label: 'spawn' },
-  extension: { c: '#fde047', label: 'extension' },
-  tower: { c: '#8b5cf6', label: 'tower' },
-  storage: { c: '#3b82f6', label: 'storage' },
-  terminal: { c: '#06b6d4', label: 'terminal' },
-  link: { c: '#c084fc', label: 'link' },
-  lab: { c: '#ec4899', label: 'lab' },
-  factory: { c: '#94a3b8', label: 'factory' },
-  powerSpawn: { c: '#fb7185', label: 'power spawn' },
-  nuker: { c: '#84cc16', label: 'nuker' },
-  observer: { c: '#2dd4bf', label: 'observer' },
-  container: { c: '#b45309', label: 'container' },
-  extractor: { c: '#78716c', label: 'extractor' },
-  constructedWall: { c: '#334155', label: 'wall' },
+// Colours by structure type (the same in both themes) and the terrain for
+// the theme: lib/tokens.js.
+const LABEL = {
+  spawn: 'spawn', extension: 'extension', tower: 'tower', storage: 'storage', terminal: 'terminal', link: 'link', lab: 'lab',
+  factory: 'factory', powerSpawn: 'power spawn', nuker: 'nuker', observer: 'observer', container: 'container', extractor: 'extractor',
+  constructedWall: 'wall',
 };
+const TYPE = Object.fromEntries(Object.entries(STRUCTURE_COLORS).map(([k, c]) => [k, { c, label: LABEL[k] || k }]));
 
-const pal = computed(() => (isDark.value
-  ? { plain: '#1e293b', swamp: '#283a2c', wall: '#0b1120', road: '#64748b', rampart: '#34d399', remove: '#f87171', build: '#4ade80', cursor: '#f8fafc' }
-  : { plain: '#e2e8f0', swamp: '#cfe0c8', wall: '#475569', road: '#94a3b8', rampart: '#059669', remove: '#dc2626', build: '#16a34a', cursor: '#0f172a' }));
+const pal = computed(() => mapTokens(isDark.value));
 
 /** Walls and swamp as two paths of row runs: two elements, not 2,500. */
 const terrainPath = computed(() => {
@@ -190,12 +180,12 @@ const legend = computed(() => {
   if (props.mode === 'changes') {
     out.push({ label: 'removed', style: { border: `2px solid ${pal.value.remove}` } });
     out.push({ label: 'built', style: { border: `2px dashed ${pal.value.build}` } });
-    out.push({ label: 'kept (faded)', style: { background: '#94a3b8', opacity: 0.5 } });
+    out.push({ label: 'kept (faded)', style: { background: pal.value.kept, opacity: 0.5 } });
   }
   if (props.mode !== 'now' && props.plan) {
-    out.push({ label: 'queen', style: { background: '#d946ef', borderRadius: '9999px' } });
-    out.push({ label: 'filler', style: { background: '#22d3ee', borderRadius: '9999px' } });
-    out.push({ label: 'upgrader', style: { background: '#4ade80', borderRadius: '9999px' } });
+    out.push({ label: 'queen', style: { background: PLAN_SPOTS.queen, borderRadius: '9999px' } });
+    out.push({ label: 'filler', style: { background: PLAN_SPOTS.filler, borderRadius: '9999px' } });
+    out.push({ label: 'upgrader', style: { background: PLAN_SPOTS.upgrader, borderRadius: '9999px' } });
   }
   return out;
 });

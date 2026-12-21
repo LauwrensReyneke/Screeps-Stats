@@ -9,7 +9,7 @@
   >
     <div class="meter-fill h-full rounded-full" :class="RAMP[status].fill" :style="{ width: `${pct(value)}%` }"></div>
     <span
-      v-for="m in markers" :key="m.at"
+      v-for="(m, i) in markers" :key="`${i}-${m.at}`"
       class="absolute -top-1 bottom-[-4px] w-0.5 rounded-full bg-slate-500/70"
       :style="{ left: `calc(${pct(m.at)}% - 1px)` }"
       :title="m.label"

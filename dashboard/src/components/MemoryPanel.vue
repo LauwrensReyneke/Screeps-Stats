@@ -1,5 +1,5 @@
 <template>
-  <Panel v-if="rows.length" title="Memory" :icon="faMemory" :subtitle="subtitle">
+  <Panel v-if="rows.length" title="Memory" :subtitle="subtitle">
     <template #info>
       What Memory is made of, by top-level key, largest first; each with its largest entries. The game charges
       for serialising all of Memory at the end of every tick, so its size is CPU every tick: the bot measures that
@@ -11,7 +11,6 @@
 
 <script setup>
 import { computed } from 'vue';
-import { faMemory } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 import MeterList from './MeterList.vue';
 import { fmtBytes, fmtInt } from '../lib/format.js';

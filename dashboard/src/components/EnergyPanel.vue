@@ -1,5 +1,5 @@
 <template>
-  <Panel v-if="total" title="Where the energy goes" :icon="faBolt" :subtitle="subtitle">
+  <Panel v-if="total" title="Where the energy goes" :subtitle="subtitle">
     <template #info>
       Energy per tick, averaged over about 500 ticks. Spawning, terminal sends and market freight are
       counted exactly; harvest, upgrading, building, repairs and tower shots are sampled from the event
@@ -12,14 +12,14 @@
     <!-- Colony: where it comes from, where it goes -->
     <div class="space-y-3">
       <div v-for="side in sides" :key="side.key">
-        <div class="mb-1 flex items-baseline justify-between text-[12px] text-slate-500">
+        <div class="mb-1 flex items-baseline justify-between text-xs text-slate-500">
           <span>{{ side.label }}</span>
           <span class="tabular-nums text-slate-500">{{ fmt(side.sum) }} / tick</span>
         </div>
         <div class="flex h-6 w-full gap-[2px] overflow-hidden rounded-md bg-slate-100">
           <div
             v-for="seg in side.segments" :key="seg.key"
-            class="seg flex items-center justify-center overflow-hidden text-[10px] font-medium"
+            class="seg flex items-center justify-center overflow-hidden text-2xs font-medium"
             :class="[seg.cls, lightFill(seg.cls) ? 'text-slate-800' : 'text-snow']"
             :style="{ width: `${seg.pct}%` }"
             :title="`${seg.label}: ${fmt(seg.value)} / tick (${seg.pct.toFixed(0)}%)`"
@@ -38,8 +38,8 @@
 
     <!-- Per room -->
     <div class="mt-5 overflow-x-auto">
-      <table class="w-full text-[13px]">
-        <thead class="text-left text-[12px] text-slate-500">
+      <table class="w-full text-sm">
+        <thead class="text-left text-xs text-slate-500">
           <tr>
             <th class="py-1.5 pr-3 font-normal">Room</th>
             <th class="py-1.5 pr-3 text-right font-normal">In / tick</th>
@@ -50,7 +50,7 @@
         </thead>
         <tbody>
           <tr v-for="r in rows" :key="r.name" class="border-t border-slate-200">
-            <td class="font-mono text-[12.5px] py-2 pr-3 font-medium text-slate-900">{{ r.name }}</td>
+            <td class="font-mono text-xs py-2 pr-3 font-medium text-slate-900">{{ r.name }}</td>
             <td class="py-2 pr-3 text-right tabular-nums">{{ fmt(r.in) }}</td>
             <td class="py-2 pr-3">
               <div class="flex h-2 w-full gap-px overflow-hidden rounded-full bg-slate-100">
@@ -81,7 +81,6 @@
 // Light fills carry dark text.
 const lightFill = (cls) => /-(100|200|300)$/.test(cls);
 import { computed } from 'vue';
-import { faBolt } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 
 const props = defineProps({ energy: { type: Object, default: null } });

@@ -2,7 +2,7 @@
 // their reserve, GCL levels, rebuilds finish, a room runs dry. Each forecast
 // says how sure it is, from how straight the line it rides on has been.
 
-import { currentEta, etaTrend, progressEta, storedEnergy, creditBurn, STARVED_BELOW, CREDIT_FLOOR } from './derive.js';
+import { currentEta, etaTrend, progressEta, storedEnergy, creditBurn, STARVED_BELOW, CREDIT_FLOOR, bankOf } from './derive.js';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -107,7 +107,7 @@ export function forecasts({ data, history = [], roomSeries = {}, migration = nul
     // A room falling toward starved (STARVED_BELOW) while already under its
     // bank target: the budget has cut its upgrading and it still falls, so
     // spawning and upkeep outrun its income.
-    const st = trend(s.map((p) => [Number(p.ts), (p.storage_energy || 0) + (p.terminal_energy || 0)]));
+    const st = trend(s.map((p) => [Number(p.ts), bankOf(p)]));
     const bank = storedEnergy(room);
     const target = room.budget?.target || data.global?.strategy?.values?.bankTarget || 10000;
     if (st && st.slope < 0 && bank > STARVED_BELOW && bank < target && room.rcl >= 4 && confidenceOf(st) !== 'low') {

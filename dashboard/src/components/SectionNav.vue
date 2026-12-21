@@ -6,7 +6,7 @@
       <li v-for="s in sections" :key="s.id" class="shrink-0">
         <button
           type="button"
-          class="flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+          class="flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
           :class="active === s.id ? 'bg-slate-100 text-slate-900' : 'text-slate-500 hover:text-slate-900'"
           :aria-current="active === s.id ? 'location' : undefined"
           @click="jump(s.id)"
@@ -26,16 +26,16 @@ const props = defineProps({
   // [{ id, label, status? }]: id is the section element's id.
   sections: { type: Array, default: () => [] },
 });
+// The parent scrolls and records the section in the URL.
+const emit = defineEmits(['jump']);
 
 const DOT = { warning: 'bg-amber-500', critical: 'bg-rose-500' };
 const WORD = { warning: 'watch', critical: 'act' };
 const active = ref(null);
 
 function jump(id) {
-  const el = document.getElementById(id);
-  if (!el) return;
   active.value = id;
-  el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  emit('jump', id);
 }
 
 // The section in view: the last one whose top has passed under the bar.

@@ -63,8 +63,65 @@ export function towersLow(room) {
   return !!room.owned && f !== null && f < TOWERS_READY;
 }
 
+// ── Banks and the RCL8 cap: one definition each ─────────────────────────────
+// Every panel, the drawer, the forecasts and /api/summary read these, so a
+// room's bank and whether it upgrades at the cap mean the same everywhere.
+
+// What an RCL8 controller takes a tick (game constant).
+export const RCL8_CAP = 15;
+// A held rate of 14 or more counts as at the cap: one upgrader being replaced
+// costs about a point, and that is not a room to look at.
+export const AT_CAP_MIN = 14;
+// A budget allowance within half a point of the cap allows it.
+export const BUDGET_CAP_SLACK = 0.5;
+// lib.economy: the terminal keeps this much for the market.
+export const TERMINAL_RESERVE = 5000;
+// lib.budget BANK_TARGET (ECO-30), the default; a room reports the one it
+// plans to (the bankTarget setting moves it).
+export const BANK_TARGET = 10000;
+
+const n0 = (v) => Number(v) || 0;
+
+/**
+ * Storage plus terminal energy: the bank. Reads a live room (storageEnergy)
+ * or a history point (storage_energy).
+ */
+export function bankOf(p) {
+  if (!p) return 0;
+  return n0(p.storageEnergy ?? p.storage_energy) + n0(p.terminalEnergy ?? p.terminal_energy);
+}
+
+/** The bank a room can spend: storage plus the terminal over its market reserve. */
+export function usableBank(p) {
+  if (!p) return 0;
+  return n0(p.storageEnergy ?? p.storage_energy) + Math.max(0, n0(p.terminalEnergy ?? p.terminal_energy) - TERMINAL_RESERVE);
+}
+
+/** The bank target a room plans to (its budget's), else the default. */
+export const bankTargetOf = (room) => Number(room?.budget?.target) || BANK_TARGET;
+
+/** The bank's change over a room's series (last point against first), or null. */
+export function bankDelta(series) {
+  if (!series || series.length < 2) return null;
+  return bankOf(series.at(-1)) - bankOf(series[0]);
+}
+
+/** Is a held upgrade rate at the RCL8 cap? */
+export const atCap = (rate) => Number(rate) >= AT_CAP_MIN;
+
+/** An RCL8 room whose budget holds upgrading under the cap (planned, not a fault). */
+export const budgetUnderCap = (room) => !!room?.owned && room.rcl >= 8 && !!room.budget
+  && Number(room.budget.allowance) < RCL8_CAP - BUDGET_CAP_SLACK;
+
+/** An RCL8 room upgrading under the cap over its recent history (whatever the cause). */
+export function upgradingUnderCap(room, series) {
+  if (!room?.owned || room.rcl < 8) return false;
+  return !atCap(upgradeStats(room, series).recent);
+}
+
+/** Storage plus terminal energy of a live room (the bank). */
 export function storedEnergy(room) {
-  return (Number(room.storageEnergy ?? room.storage_energy) || 0) + (Number(room.terminalEnergy ?? room.terminal_energy) || 0);
+  return bankOf(room);
 }
 
 /**
@@ -280,8 +337,6 @@ export function creditBurn(rows) {
 
 // Progress per WORK per tick a GH2O boost adds (+80%); GH adds 0.5.
 const BOOST_GAIN = 0.8;
-// What an RCL8 controller takes per tick; used as a deficit room's ceiling.
-const RCL8_CAP = 15;
 
 function limitingMineral(chem) {
   const m = /^no (\w+) under (\d+)/.exec(chem?.buyStatus || '');
@@ -332,7 +387,7 @@ export function limitingFactors(data) {
   // against the 15 a tick its controller takes.
   if (owned.length) {
     const budgets = owned.filter((r) => r.budget);
-    const under = budgets.filter((r) => r.rcl >= 8 && r.budget.allowance < RCL8_CAP - 0.5)
+    const under = budgets.filter(budgetUnderCap)
       .sort((a, b) => a.budget.allowance - b.budget.allowance);
     const stake = under.reduce((n, r) => n + (RCL8_CAP - r.budget.allowance), 0);
     const allowed = budgets.reduce((n, r) => n + (Number(r.budget.allowance) || 0), 0);

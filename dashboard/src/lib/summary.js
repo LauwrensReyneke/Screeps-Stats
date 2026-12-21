@@ -3,7 +3,7 @@
 // derive.js (alerts, ETAs, CPU, credits, limits), health.js (room states),
 // status.js (OK / Watch / Act), waste.js and migration.js.
 
-import { buildAlerts, currentEta, trueCpu, creditBurn, limitingFactors, storedEnergy, upgradeStats, upgradeGapAlerts, msPerTick, CREDIT_FLOOR } from './derive.js';
+import { buildAlerts, currentEta, trueCpu, creditBurn, limitingFactors, storedEnergy, upgradeStats, upgradeGapAlerts, msPerTick, CREDIT_FLOOR, bankDelta } from './derive.js';
 import { creditReport, mineralRows } from './credits.js';
 import { upgraderTime, spawnBusy } from './activity.js';
 import { compareRows } from './compare.js';
@@ -83,12 +83,7 @@ export function buildSummary({ data, history = [], roomSeries = {}, range = '', 
   // ── rooms ────────────────────────────────────────────────────────────────
   const ledger = d.global?.energy?.rooms || {};
   const migByRoom = Object.fromEntries(migration.rooms.map((m) => [m.name, m]));
-  const bankChange = (name) => {
-    const s = roomSeries[name];
-    if (!s || s.length < 2) return null;
-    const v = (p) => (p.storage_energy || 0) + (p.terminal_energy || 0);
-    return v(s.at(-1)) - v(s[0]);
-  };
+  const bankChange = (name) => bankDelta(roomSeries[name]);
   const roomRows = health
     .sort((a, b) => ({ critical: 0, warning: 1, good: 2 }[a.h.level] - { critical: 0, warning: 1, good: 2 }[b.h.level]) || a.r.name.localeCompare(b.r.name))
     .map(({ r, h }) => {

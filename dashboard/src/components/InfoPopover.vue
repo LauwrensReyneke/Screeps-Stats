@@ -6,7 +6,7 @@
       class="inline-flex size-4 items-center justify-center rounded-full text-slate-300 transition-colors hover:text-slate-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
       :aria-label="label"
     >
-      <font-awesome-icon :icon="faCircleInfo" class="text-[11px]" />
+      <font-awesome-icon :icon="faCircleInfo" class="text-2xs" />
     </PopoverButton>
     <transition
       enter-active-class="transition duration-150 ease-out"
@@ -18,7 +18,7 @@
     >
       <PopoverPanel
         :class="alignRight ? '-right-3' : '-left-3'"
-        class="absolute top-6 z-30 w-72 max-w-[calc(100vw-2rem)] overlay rounded-lg p-3 text-[12px] font-normal normal-case leading-relaxed tracking-normal text-slate-600"
+        class="absolute top-6 z-30 w-72 max-w-[calc(100vw-2rem)] overlay rounded-lg p-3 text-xs font-normal normal-case leading-relaxed tracking-normal text-slate-600"
       >
         <slot />
       </PopoverPanel>

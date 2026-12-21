@@ -1,5 +1,5 @@
 <template>
-  <Panel v-if="chem" title="Boost chemistry" :icon="faFlask" :subtitle="subtitle">
+  <Panel v-if="chem" title="Boost chemistry" :subtitle="subtitle">
     <template #info>
       Other rooms with labs (satellites) make ZK, UL or OH from their own minerals until the target is met, and
       ship it to the hub. The hub room makes GH2O, an upgrade boost (+80% controller progress per energy), from minerals we mine:
@@ -12,8 +12,8 @@
     <!-- Progress to target -->
     <div class="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 sm:grid-cols-4">
       <div v-for="t in tiles" :key="t.label" class="bg-white px-3 py-2.5">
-        <div class="text-[12px] text-slate-500">{{ t.label }}</div>
-        <div class="mt-0.5 text-[17px] font-semibold tracking-tight" :class="t.tone || 'text-slate-900'">{{ t.value }}</div>
+        <div class="text-xs text-slate-500">{{ t.label }}</div>
+        <div class="mt-0.5 text-lg font-semibold tracking-tight" :class="t.tone || 'text-slate-900'">{{ t.value }}</div>
         <div class="text-xs text-slate-500">{{ t.sub }}</div>
       </div>
     </div>
@@ -22,23 +22,23 @@
     <div class="mt-4 grid grid-cols-1 items-stretch gap-2 md:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr_auto_1fr]">
       <template v-for="(col, ci) in columns" :key="col.key">
         <div class="flex flex-col gap-2">
-          <div class="text-[12px] text-slate-500">{{ col.label }}</div>
+          <div class="text-xs text-slate-500">{{ col.label }}</div>
           <div
             v-for="n in col.nodes" :key="n.res"
             class="node rounded-lg border px-3 py-2"
             :class="n.active ? 'border-indigo-400 bg-indigo-50' : (n.input ? 'border-slate-300 bg-white' : 'border-slate-200 bg-white')"
           >
             <div class="flex items-baseline justify-between gap-2">
-              <span class="flex items-center gap-1.5 font-mono text-[12.5px] font-medium text-slate-900">
+              <span class="flex items-center gap-1.5 font-mono text-xs font-medium text-slate-900">
                 <span v-if="n.active" class="size-1.5 rounded-full bg-indigo-500" aria-label="reacting now"></span>
                 {{ n.res }}
               </span>
-              <span class="tabular-nums text-[13px]" :class="n.low ? 'text-rose-600' : 'text-slate-600'">{{ fmtCompact(n.amount) }}</span>
+              <span class="tabular-nums text-sm" :class="n.low ? 'text-rose-600' : 'text-slate-600'">{{ fmtCompact(n.amount) }}</span>
             </div>
             <div v-if="n.goal" class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
               <div class="bar h-full rounded-full" :class="n.active ? 'bg-indigo-500' : 'bg-slate-300'" :style="{ width: `${pct(n.amount, n.goal)}%` }"></div>
             </div>
-            <div v-if="n.note" class="mt-1 text-[11px] text-slate-500">{{ n.note }}</div>
+            <div v-if="n.note" class="mt-1 text-2xs text-slate-500">{{ n.note }}</div>
           </div>
         </div>
         <div v-if="ci < columns.length - 1" class="hidden items-center justify-center text-slate-300 md:flex">
@@ -50,7 +50,7 @@
     <!-- Labs right now -->
     <div v-if="labs" class="mt-5 rounded-lg border border-slate-200 px-4 py-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="text-[13px] font-medium text-slate-900">Labs in <span class="font-mono text-[12.5px]">{{ chem.hub }}</span></div>
+        <div class="text-sm font-medium text-slate-900">Labs in <span class="font-mono text-xs">{{ chem.hub }}</span></div>
         <div class="text-xs text-slate-500">
           <span class="font-medium tabular-nums text-slate-900">{{ labs.reacting }}</span> of {{ labs.outputs }} outputs reacting ·
           holding {{ fmtInt(labs.holding) }}
@@ -77,7 +77,7 @@
     <!-- Lab time (bot CHEM-24): where the labs' time went, reacting or why not -->
     <div v-if="labTimeGroups.length" class="mt-5">
       <div class="flex items-baseline justify-between">
-        <div class="text-[12px] text-slate-500">Lab time · share of samples</div>
+        <div class="text-xs text-slate-500">Lab time · share of samples</div>
         <div class="text-xs text-slate-500">last {{ ticksToText(chem.labTime.ticks) }}</div>
       </div>
       <div v-for="g in labTimeGroups" :key="g.key" class="mt-3">
@@ -102,7 +102,7 @@
     <!-- Over time: boosts against the GCL rate, and stock -->
     <div v-if="hasMetrics" class="mt-5">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="text-[12px] text-slate-500">Over time</div>
+        <div class="text-xs text-slate-500">Over time</div>
         <TabSwitch v-model="tab" :tabs="TABS" />
       </div>
       <!-- Two measures, two charts on one time axis (no dual axis). -->
@@ -113,7 +113,7 @@
         <ApexChart :key="`gcl-${idOf(gclOptions)}`" type="line" height="150" :options="gclOptions" :series="gclSeries" />
       </template>
       <ApexChart v-else key="stock" type="line" height="240" :options="stockOptions" :series="stockSeries" />
-      <p class="mt-1 text-[11px] text-slate-400">
+      <p class="mt-1 text-2xs text-slate-400">
         Shaded where the chain stood idle. Recorded from 2026-12-14.
       </p>
     </div>
@@ -121,7 +121,7 @@
     <!-- Where the boost goes -->
     <div v-if="boostRooms.length" class="mt-5">
       <div class="flex items-baseline justify-between">
-        <div class="text-[12px] text-slate-500">Boost rooms · upgrader WORK boosted</div>
+        <div class="text-xs text-slate-500">Boost rooms · upgrader WORK boosted</div>
         <div class="text-xs text-slate-500">least boosted first</div>
       </div>
       <div class="mt-3">
@@ -133,8 +133,8 @@
 
 <script setup>
 import { computed, ref } from 'vue';
-import ApexChart from 'vue3-apexcharts';
-import { faFlask, faChevronRight, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
+import ApexChart from '../lib/charts.js';
+import { faChevronRight, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 import TabSwitch from './TabSwitch.vue';
 import { fmtInt, fmtCompact, fmtDuration } from '../lib/format.js';
@@ -256,7 +256,7 @@ const tiles = computed(() => {
   return [
     {
       label: 'Boosts made', value: `${fmtCompact(b)} / ${fmtCompact(c.target)}`,
-      sub: `GH2O ${fmtCompact(stock.value.GH2O || 0)} · GH ${fmtCompact(stock.value.GH || 0)} · ${Math.round(pct(b, c.target))}% of target`,
+      sub: `GH2O ${fmtCompact(stock.value.GH2O)} · GH ${fmtCompact(stock.value.GH)} · ${Math.round(pct(b, c.target))}% of target`,
       tone: null,
     },
     { label: 'Lab output', value: c.rate !== null && c.rate !== undefined ? `${c.rate.toFixed(1)}/tick` : '—', sub: 'all steps, last ~1,200 ticks' },

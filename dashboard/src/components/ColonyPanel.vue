@@ -1,5 +1,5 @@
 <template>
-  <Panel title="Colony" :icon="faCity" :subtitle="subtitle">
+  <Panel title="Colony" :subtitle="subtitle">
     <template #info>
       Stored energy is storage plus terminal in owned rooms, the buffer the
       economy runs on. Population is creeps by role, stacked; it moves in whole creeps, so it is drawn in steps.
@@ -15,10 +15,10 @@
           <!-- One series: the colony's total, or one room (13 stacked colours
                could not be told apart). -->
           <div class="mb-1 flex items-center gap-2 text-xs">
-            <label for="colony-room" class="text-[12px] text-slate-500">Show</label>
+            <label for="colony-room" class="text-xs text-slate-500">Show</label>
             <select
               id="colony-room" v-model="energyRoom"
-              class="h-7 rounded-md border border-slate-200 bg-white px-2 font-mono text-[12px] text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+              class="h-7 rounded-md border border-slate-200 bg-white px-2 font-mono text-xs text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
             >
               <option value="all">All rooms (total)</option>
               <option v-for="n in energyRooms" :key="n" :value="n">{{ n }}</option>
@@ -39,13 +39,13 @@
 
 <script setup>
 import { computed } from 'vue';
-import ApexChart from 'vue3-apexcharts';
-import { faCity } from '@fortawesome/free-solid-svg-icons';
+import ApexChart from '../lib/charts.js';
 import Panel from './Panel.vue';
 import TabSwitch from './TabSwitch.vue';
 import EmptyChart from './EmptyChart.vue';
 import { base, PALETTE } from '../lib/apex.js';
 import { fmtCompact, fmtSigned } from '../lib/format.js';
+import { bankOf } from '../lib/derive.js';
 import { usePref } from '../lib/prefs.js';
 
 const props = defineProps({
@@ -94,7 +94,7 @@ function alignedRoomSeries(valueFn) {
   });
 }
 
-const energySeries = computed(() => alignedRoomSeries((p) => Math.round((p.storage_energy || 0) + (p.terminal_energy || 0))));
+const energySeries = computed(() => alignedRoomSeries((p) => Math.round(bankOf(p))));
 const energyTotals = computed(() => {
   const s = energySeries.value;
   if (!s.length) return [];

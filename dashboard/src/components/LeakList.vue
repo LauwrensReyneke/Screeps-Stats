@@ -3,16 +3,16 @@
        tick, its share, why it happens, and where. -->
   <section class="card">
     <header class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-slate-200 px-5 py-3">
-      <h2 class="text-[14px] font-medium text-slate-900">{{ title }}</h2>
-      <span class="text-[12px] text-slate-500">{{ subtitle }}</span>
+      <h2 class="text-base font-medium text-slate-900">{{ title }}</h2>
+      <span class="text-xs text-slate-500">{{ subtitle }}</span>
     </header>
 
     <ol class="flex flex-col divide-y divide-slate-200">
       <li v-for="item in shown" :key="item.key" class="px-5 py-3">
         <div class="flex items-baseline gap-2">
-          <span class="text-[13px] font-medium text-slate-900">{{ item.label }}</span>
-          <span class="rounded-md px-1.5 py-px text-[11px]" :class="item.kind === 'lost' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'">{{ item.kind }}</span>
-          <span class="ml-auto shrink-0 text-[13px] font-semibold tabular-nums text-slate-900">
+          <span class="text-sm font-medium text-slate-900">{{ item.label }}</span>
+          <span class="rounded-md px-1.5 py-px text-2xs" :class="item.kind === 'lost' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'">{{ item.kind }}</span>
+          <span class="ml-auto shrink-0 text-sm font-semibold tabular-nums text-slate-900">
             <template v-if="item.measured && item.perTick !== null">{{ fmt(item.perTick) }}<span class="text-xs font-semibold text-slate-400">{{ unit }}</span></template>
             <span v-else class="text-xs font-semibold text-slate-400" title="Measured once the bot's ECO-37 change is deployed">not measured yet</span>
           </span>
@@ -26,7 +26,7 @@
           ></div>
         </div>
         <p class="mt-1 text-xs leading-snug text-slate-500">{{ item.why }}</p>
-        <div v-if="item.rooms?.length || item.roles?.length" class="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
+        <div v-if="item.rooms?.length || item.roles?.length" class="mt-1 flex flex-wrap items-center gap-1 text-2xs">
           <span class="text-slate-500">{{ item.rooms?.length ? 'Most in' : 'By role' }}</span>
           <button
             v-for="r in item.rooms || []" :key="r" type="button"
@@ -50,7 +50,6 @@ import { faHourglassHalf } from '@fortawesome/free-solid-svg-icons';
 const props = defineProps({
   title: { type: String, required: true },
   subtitle: { type: String, default: '' },
-  icon: { type: [Object, Array], required: true },
   items: { type: Array, default: () => [] },
   unit: { type: String, default: '/t' },
   // What each share is of (energy potential, CPU used); none: no shares.

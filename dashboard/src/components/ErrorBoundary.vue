@@ -1,8 +1,9 @@
 <template>
-  <div v-if="error" class="card px-5 py-4 text-[13px]">
-    <p class="font-medium text-rose-600">This view hit an error and stopped drawing.</p>
-    <p class="mt-1 text-xs text-slate-500">{{ error }}</p>
-    <button type="button" class="mt-3 rounded-md bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200" @click="error = null">Try again</button>
+  <div v-if="error" class="card px-5 py-4 text-sm" role="alert">
+    <p class="font-medium text-rose-600">{{ name ? `${name} hit an error and stopped drawing.` : 'This view hit an error and stopped drawing.' }}</p>
+    <p class="mt-1 font-mono text-xs text-slate-500">{{ error }}</p>
+    <p class="mt-1 text-xs text-slate-500">The rest of the page keeps updating.</p>
+    <button type="button" class="btn-outline mt-3" @click="error = null">Try again</button>
   </div>
   <slot v-else />
 </template>
@@ -13,6 +14,7 @@
 // ("Cannot set properties of null (setting '__vnode')").
 import { onErrorCaptured, ref } from 'vue';
 
+defineProps({ name: { type: String, default: '' } });
 const error = ref(null);
 onErrorCaptured((err) => {
   console.error('[dashboard] view error:', err);

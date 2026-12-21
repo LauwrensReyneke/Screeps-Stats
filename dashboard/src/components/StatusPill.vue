@@ -2,10 +2,10 @@
   <!-- A state as an icon and a word, never colour alone. `quiet` drops the
        tint for dense rows, where a tinted chip on every line is noise. -->
   <span
-    class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-medium leading-none"
+    class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-2xs font-medium leading-none"
     :class="quiet ? s.quiet : ['rounded-md px-1.5 py-[3px]', s.chip]"
   >
-    <font-awesome-icon v-if="s.icon" :icon="s.icon" class="text-[10px]" :class="quiet ? s.fg : ''" />
+    <font-awesome-icon v-if="s.icon" :icon="s.icon" class="text-2xs" :class="quiet ? s.fg : ''" />
     <span :class="quiet ? 'text-slate-600' : ''">{{ label || s.word }}</span>
   </span>
 </template>

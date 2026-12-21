@@ -1,5 +1,5 @@
 <template>
-  <Panel v-if="x" title="Colonisation" :icon="faFlag" :subtitle="subtitle">
+  <Panel v-if="x" title="Colonisation" :subtitle="subtitle">
     <template #info>
       The next room is chosen, scouted and layout-checked before GCL allows it; its claimer leaves when the next GCL
       level is {{ x.claimLead }} ticks away, waits at the controller and claims on the tick. A young colony (a spawn of
@@ -8,23 +8,23 @@
     </template>
     <dl class="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 sm:grid-cols-4">
       <div v-for="f in facts" :key="f.label" class="bg-white px-3 py-2.5">
-        <dt class="text-[12px] text-slate-500">{{ f.label }}</dt>
-        <dd class="mt-0.5 text-[15px] font-semibold tracking-tight text-slate-900">{{ f.value }}</dd>
-        <dd class="text-[11px] text-slate-500">{{ f.sub }}</dd>
+        <dt class="text-xs text-slate-500">{{ f.label }}</dt>
+        <dd class="mt-0.5 text-lg font-semibold tracking-tight text-slate-900">{{ f.value }}</dd>
+        <dd class="text-2xs text-slate-500">{{ f.sub }}</dd>
       </div>
     </dl>
     <div v-if="colonies.length" class="mt-4">
-      <div class="text-[12px] text-slate-500">Young colonies</div>
+      <div class="text-xs text-slate-500">Young colonies</div>
       <ul class="mt-2 space-y-2">
         <li v-for="c in colonies" :key="c.room" class="rounded-lg border border-slate-200 px-3 py-2.5">
           <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <span class="font-mono text-[12.5px] font-medium text-slate-900">{{ c.room }} · RCL {{ c.rcl }}</span>
+            <span class="font-mono text-xs font-medium text-slate-900">{{ c.room }} · RCL {{ c.rcl }}</span>
             <span class="text-xs text-slate-500">
               {{ c.couriers }} courier{{ c.couriers === 1 ? '' : 's' }}<span v-if="c.sponsor"> from {{ c.sponsor }}</span>
             </span>
           </div>
           <Meter class="mt-1.5" :value="(c.progress || 0) * 100" :max="100" status="neutral" :label="`${c.room} RCL progress`" />
-          <p class="mt-1 text-[11px] text-slate-500">{{ c.milestones }}</p>
+          <p class="mt-1 text-2xs text-slate-500">{{ c.milestones }}</p>
         </li>
       </ul>
     </div>
@@ -33,7 +33,6 @@
 
 <script setup>
 import { computed } from 'vue';
-import { faFlag } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 import Meter from './Meter.vue';
 import { fmtDuration } from '../lib/format.js';

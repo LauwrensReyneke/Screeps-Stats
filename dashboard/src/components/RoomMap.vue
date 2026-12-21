@@ -4,12 +4,12 @@
        colony, where the next claim is and where hostiles are. Owned rooms are
        coloured by the chosen measure; beside the map, the rooms that need you
        and the links between rooms, in words. -->
-  <Panel title="Map" :icon="faMap" :subtitle="mode.legend">
+  <Panel title="Map" :subtitle="mode.legend">
     <template #actions>
       <TabSwitch v-model="by" :tabs="MODES.map((m) => ({ key: m.key, label: m.label }))" />
     </template>
 
-    <p v-if="!grid.cells.length" class="py-6 text-center text-[13px] text-slate-400">No rooms to place.</p>
+    <p v-if="!grid.cells.length" class="py-6 text-center text-sm text-slate-400">No rooms to place.</p>
 
     <div v-else class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[auto_minmax(0,1fr)]">
       <!-- The grid -->
@@ -41,7 +41,7 @@
                 <title>{{ c.title }}</title>
                 <rect :width="C" :height="C" rx="6" :style="{ fill: c.fill }" class="transition-[stroke] hover:stroke-slate-400" stroke-width="1.5" stroke="transparent" />
                 <rect v-if="c.hostile" :x="1" :y="1" :width="C - 2" :height="C - 2" rx="5" fill="none" class="stroke-rose-500" stroke-width="2" />
-                <text x="7" y="15" class="font-mono" :class="c.ink" style="font-size: 10px; font-weight: 500">{{ c.name }}</text>
+                <text x="7" y="15" class="font-mono" :class="c.ink" style="font-size: 11px; font-weight: 500">{{ c.name }}</text>
                 <text x="7" :y="C - 9" :class="c.ink" style="font-size: 13px; font-weight: 600">{{ c.value }}</text>
                 <!-- state glyph for Watch / Act, never colour alone -->
                 <text v-if="c.glyph" :x="C - 7" :y="C - 9" text-anchor="end" :class="c.glyphInk" style="font-size: 11px; font-weight: 700">{{ c.glyph }}</text>
@@ -54,7 +54,7 @@
                   :x="0.75" :y="0.75" :width="C - 1.5" :height="C - 1.5" rx="6" class="fill-white" :class="c.stroke"
                   stroke-width="1.5" :stroke-dasharray="c.dashed ? '4 3' : null"
                 />
-                <text x="7" y="15" class="font-mono" :class="c.ink" style="font-size: 10px">{{ c.name }}</text>
+                <text x="7" y="15" class="font-mono" :class="c.ink" style="font-size: 11px">{{ c.name }}</text>
                 <text x="7" :y="C - 9" :class="c.ink" style="font-size: 11px">{{ c.value }}</text>
               </g>
             </g>
@@ -69,7 +69,7 @@
         </div>
 
         <!-- Key for the chosen measure -->
-        <figcaption class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+        <figcaption class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-slate-500">
           <template v-if="by === 'health'">
             <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-sm" :style="{ background: tint('slate', 0.12) }"></span>OK</span>
             <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-sm" :style="{ background: tint('amber', 0.45) }"></span>▲ Watch</span>
@@ -89,35 +89,35 @@
       <!-- What the map says, in words -->
       <div class="flex min-w-0 max-w-2xl flex-col gap-5">
         <section>
-          <h3 class="text-[12px] text-slate-500">Needs you</h3>
-          <p v-if="!attention.length" class="mt-1.5 flex items-center gap-2 text-[13px] text-slate-600">
+          <h3 class="text-xs text-slate-500">Needs you</h3>
+          <p v-if="!attention.length" class="mt-1.5 flex items-center gap-2 text-sm text-slate-600">
             <StatusPill level="good" quiet /> every owned room healthy
           </p>
           <ul v-else class="mt-1.5 divide-y divide-slate-200">
             <li v-for="a in attention" :key="a.name">
               <button type="button" class="flex w-full items-center gap-2.5 py-2 text-left hover:bg-slate-50" @click="$emit('open', a.name)">
                 <StatusPill :level="a.level" class="w-[54px]" />
-                <span class="font-mono text-[12.5px] font-medium text-slate-900">{{ a.name }}</span>
-                <span class="min-w-0 truncate text-[13px] text-slate-600">{{ a.why }}</span>
+                <span class="font-mono text-xs font-medium text-slate-900">{{ a.name }}</span>
+                <span class="min-w-0 truncate text-sm text-slate-600">{{ a.why }}</span>
               </button>
             </li>
           </ul>
         </section>
 
         <section v-if="linkList.length">
-          <h3 class="text-[12px] text-slate-500">Between rooms</h3>
-          <ul class="mt-1.5 space-y-1.5 text-[13px] text-slate-700">
+          <h3 class="text-xs text-slate-500">Between rooms</h3>
+          <ul class="mt-1.5 space-y-1.5 text-sm text-slate-700">
             <li v-for="l in linkList" :key="l.key" class="flex items-baseline gap-2">
               <span class="mt-[3px] h-px w-4 shrink-0 self-center" :class="l.accent ? 'bg-indigo-500' : 'bg-slate-400'"></span>
-              <span><span class="font-mono text-[12.5px]">{{ l.from }}</span> → <span class="font-mono text-[12.5px]">{{ l.to }}</span>: {{ l.what }}</span>
+              <span><span class="font-mono text-xs">{{ l.from }}</span> → <span class="font-mono text-xs">{{ l.to }}</span>: {{ l.what }}</span>
             </li>
           </ul>
         </section>
 
         <section v-if="by !== 'health' && ranked.length">
-          <h3 class="text-[12px] text-slate-500">{{ mode.label }}, {{ mode.order }}</h3>
+          <h3 class="text-xs text-slate-500">{{ mode.label }}, {{ mode.order }}</h3>
           <ol class="mt-1.5 space-y-1">
-            <li v-for="r in ranked" :key="r.name" class="grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-2 text-[12px]">
+            <li v-for="r in ranked" :key="r.name" class="grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-2 text-xs">
               <button type="button" class="text-left font-mono text-slate-900 hover:text-slate-600" @click="$emit('open', r.name)">{{ r.name }}</button>
               <span class="h-1.5 overflow-hidden rounded-full bg-slate-100"><span class="block h-full rounded-full" :class="r.warn ? 'bg-amber-500' : 'bg-indigo-500'" :style="{ width: `${Math.max(2, (r.lin ?? r.t) * 100)}%` }"></span></span>
               <span class="text-right text-slate-700">{{ r.value }}</span>
@@ -131,13 +131,12 @@
 
 <script setup>
 import { computed } from 'vue';
-import { faMap } from '@fortawesome/free-solid-svg-icons';
 import Panel from './Panel.vue';
 import TabSwitch from './TabSwitch.vue';
 import StatusPill from './StatusPill.vue';
 import { mapCells, roomAt } from '../lib/map.js';
 import { roomHealth } from '../lib/health.js';
-import { storedEnergy, upgradeStats } from '../lib/derive.js';
+import { storedEnergy, upgradeStats, atCap, RCL8_CAP } from '../lib/derive.js';
 import { spawnBusy } from '../lib/activity.js';
 import { fmtCompact } from '../lib/format.js';
 import { usePref } from '../lib/prefs.js';
@@ -184,7 +183,7 @@ function measure(r) {
   if (by.value === 'upgrade') {
     if (r.rcl >= 8) {
       const v = upgradeStats(r, props.roomSeries[r.name]).recent;
-      return { t: Math.min(1, v / 15), value: `${v.toFixed(0)}/15`, sort: v / 15, warn: v < 14 };
+      return { t: Math.min(1, v / RCL8_CAP), value: `${v.toFixed(0)}/${RCL8_CAP}`, sort: v / RCL8_CAP, warn: !atCap(v) };
     }
     const share = r.controllerProgressTotal ? r.controllerProgress / r.controllerProgressTotal : 0;
     return { t: share, value: `${Math.round(share * 100)}%`, sort: share };

@@ -3,7 +3,7 @@
        lever to pull. Each goes to the view where it can be worked on. -->
   <section class="card flex min-w-0 flex-col">
     <header class="flex items-center gap-1.5 border-b border-slate-200 px-5 py-3">
-      <h2 class="text-[14px] font-medium text-slate-900">What limits GCL</h2>
+      <h2 class="text-base font-medium text-slate-900">What limits GCL</h2>
       <InfoPopover label="About what limits GCL">
         Each line is something holding the GCL rate back, with a rough amount of controller progress per tick at stake,
         biggest first. <b>Boosts</b>: unboosted upgrader WORK, at GH2O's +0.8 progress per WORK. <b>Energy</b>: rooms
@@ -12,7 +12,7 @@
       </InfoPopover>
     </header>
 
-    <p v-if="!factors.length" class="px-5 py-8 text-center text-[13px] text-slate-500">Nothing reported yet.</p>
+    <p v-if="!factors.length" class="px-5 py-8 text-center text-sm text-slate-500">Nothing reported yet.</p>
 
     <ol v-else class="divide-y divide-slate-200">
       <li v-for="(f, i) in factors" :key="f.key">
@@ -22,9 +22,9 @@
           @click="$emit('go', GOES_TO[f.key])"
         >
           <span class="flex items-center gap-2">
-            <span class="text-[12px] font-medium text-slate-500">{{ LABEL[f.key] }}</span>
-            <span v-if="i === 0 && f.stake >= 1" class="rounded bg-indigo-50 px-1.5 py-px text-[11px] font-medium text-indigo-700">biggest lever</span>
-            <span class="ml-auto shrink-0 text-[12px]">
+            <span class="text-xs font-medium text-slate-500">{{ LABEL[f.key] }}</span>
+            <span v-if="i === 0 && f.stake >= 1" class="rounded bg-indigo-50 px-1.5 py-px text-2xs font-medium text-indigo-700">biggest lever</span>
+            <span class="ml-auto shrink-0 text-xs">
               <template v-if="f.stake >= 1"><span class="font-medium text-slate-900">~{{ Math.round(f.stake) }}</span><span class="text-slate-400"> a tick</span></template>
               <StatusPill v-else level="good" label="not limiting" quiet />
             </span>
@@ -33,8 +33,8 @@
           <span v-if="maxStake > 0 && f.stake >= 1" class="mt-2 block h-1 w-full overflow-hidden rounded-full bg-slate-100">
             <span class="block h-full rounded-full" :class="BAR[f.tone]" :style="{ width: `${Math.min(100, (f.stake / maxStake) * 100)}%` }"></span>
           </span>
-          <span class="mt-1.5 block text-[13px] leading-snug text-slate-900">{{ headline(f) }}</span>
-          <span v-if="f.detail" class="mt-0.5 line-clamp-2 block text-[12px] text-slate-500" :title="f.detail">{{ f.detail }}</span>
+          <span class="mt-1.5 block text-sm leading-snug text-slate-900">{{ headline(f) }}</span>
+          <span v-if="f.detail" class="mt-0.5 line-clamp-2 block text-xs text-slate-500" :title="f.detail">{{ f.detail }}</span>
         </button>
       </li>
     </ol>

@@ -9,7 +9,7 @@
     <div class="overflow-x-auto">
       <div class="min-w-[640px]">
         <div class="mb-1 flex items-center gap-3">
-          <span class="w-20 shrink-0 text-[12px] text-slate-500">In deficit</span>
+          <span class="w-20 shrink-0 text-xs text-slate-500">In deficit</span>
           <div class="flex h-6 flex-1 items-end gap-px">
             <div
               v-for="(c, i) in counts" :key="i" class="flex-1 rounded-t-sm bg-rose-300"
@@ -19,7 +19,7 @@
           <span class="w-14 shrink-0 text-right text-xs tabular-nums text-slate-500">now {{ counts.at(-1) ?? 0 }}</span>
         </div>
         <div v-for="r in rows" :key="r.name" class="flex items-center gap-3 py-0.5">
-          <span class="font-mono text-[12.5px] w-20 shrink-0 font-medium text-slate-700">{{ r.name }}</span>
+          <span class="font-mono text-xs w-20 shrink-0 font-medium text-slate-700">{{ r.name }}</span>
           <div class="flex h-3.5 flex-1 gap-px">
             <div v-for="(p, i) in r.cells" :key="i" class="flex-1 first:rounded-l-sm last:rounded-r-sm" :class="COLOR[p] || COLOR.none" :title="p || 'no data'"></div>
           </div>
@@ -27,7 +27,7 @@
             {{ Math.round(r.share * 100) }}%
           </span>
         </div>
-        <div class="mt-2 flex flex-wrap gap-3 pl-[92px] text-[11px] text-slate-500">
+        <div class="mt-2 flex flex-wrap gap-3 pl-[92px] text-2xs text-slate-500">
           <span v-for="k in ['surplus', 'normal', 'deficit', 'bootstrap']" :key="k" class="inline-flex items-center gap-1">
             <span class="size-2.5 rounded-sm" :class="COLOR[k]"></span>{{ k }}
           </span>

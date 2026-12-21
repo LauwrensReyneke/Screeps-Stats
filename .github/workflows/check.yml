@@ -1,0 +1,38 @@
+# Lint, test and build the dashboard on every pull request and every push to
+# main, and check the API still loads the dashboard's shared lib (api/summary
+# and api/action import dashboard/src/lib). A commit that would break the
+# Vercel build or the shared verdict rules fails here first.
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            dashboard/package-lock.json
+      - name: Install API packages
+        run: npm ci
+      - name: Install dashboard packages
+        run: npm ci
+        working-directory: dashboard
+      - name: Lint, test and build
+        run: npm run check
+        working-directory: dashboard
+      - name: API loads the shared lib
+        run: node -e "Promise.all([import('./api/summary.js'), import('./api/action.js')]).then(() => console.log('api ok'))"
